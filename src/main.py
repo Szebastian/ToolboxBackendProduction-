@@ -10,11 +10,15 @@ from src.features.parts_request.infrastructure.routers.parts_request_router impo
 from src.features.vendor_quoting.infrastructure.routers.vendor_quoting_router import router as vendor_quoting_router
 from src.features.orders.infrastructure.routers.order_router import router as order_router
 from src.features.catalog.infrastructure.routers.catalog_router import router as catalog_router
+from src.features.smart_search.infrastructure.routers.smart_search_router import router as smart_search_router
 from src.features.ml.infrastructure.routers.ml_router import router as ml_router
 from src.features.uploads.infrastructure.routers.upload_router import router as upload_router
 from src.features.mechanics.infrastructure.routers.mechanic_router import router as mechanic_router
 from src.features.cedula_extraccion.infrastructure.routers.cedula_router import router as cedula_router
 from src.features.auth_registro.infrastructure.routers.auth_router import router as auth_router
+from src.features.payments.infrastructure.routers.payment_router import router as payment_router
+from src.features.logistics.infrastructure.routers.logistics_router import router as logistics_router
+from src.features.governance.infrastructure.routers.governance_router import router as governance_router
 
 load_dotenv()
 
@@ -74,11 +78,15 @@ app.include_router(parts_request_router, prefix="/api/v1")
 app.include_router(vendor_quoting_router, prefix="/api/v1")
 app.include_router(order_router, prefix="/api/v1")
 app.include_router(catalog_router, prefix="/api/v1")
+app.include_router(smart_search_router, prefix="/api/v1")
 app.include_router(ml_router, prefix="/api/v1")
 app.include_router(upload_router, prefix="/api/v1")
 app.include_router(mechanic_router, prefix="/api/v1")
 app.include_router(cedula_router, prefix="/api/v1")
 app.include_router(auth_router, prefix="/api/v1")
+app.include_router(payment_router, prefix="/api/v1")
+app.include_router(logistics_router, prefix="/api/v1")
+app.include_router(governance_router, prefix="/api/v1")
 
 if __name__ == "__main__":
     import uvicorn

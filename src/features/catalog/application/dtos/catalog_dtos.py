@@ -27,7 +27,7 @@ class SearchQuery:
 @dataclass(frozen=True)
 class SearchResultItem:
     title: str
-    source: Literal['vendor_catalog', 'mercado_libre']
+    source: Literal['vendor_catalog', 'mercado_libre', 'tiendanube', 'woocommerce']
     image_url: Optional[str]
     oem: Optional[str]
     price: Optional[float]
@@ -35,6 +35,7 @@ class SearchResultItem:
     compatible: Literal['yes', 'no', 'unknown']
     catalog_part_id: Optional[str]
     permalink: Optional[str] = None
+    stock: Optional[int] = None
 
 
 @dataclass(frozen=True)

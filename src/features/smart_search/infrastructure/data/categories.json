@@ -1,0 +1,16 @@
+[
+  { "slug": "motor", "name": "Motor", "keywords": ["motor", "piston", "culata", "valvula", "arbol de levas", "junta", "tapa de valvulas", "biela", "ciguenal"], "problem_keywords": ["pierde aceite", "consume aceite", "se apaga", "humo"] },
+  { "slug": "distribucion", "name": "Distribucion", "keywords": ["distribucion", "correa de distribucion", "correa dentada", "tensor", "polea", "kit de distribucion"], "problem_keywords": ["no arranca", "se apaga"] },
+  { "slug": "lubricacion", "name": "Lubricacion", "keywords": ["aceite", "filtro de aceite", "bomba de aceite", "carter", "lubricacion"], "problem_keywords": ["pierde aceite", "consume aceite", "ruido de motor"] },
+  { "slug": "admision", "name": "Admision", "keywords": ["filtro de aire", "admision", "mariposa", "colector", "turbo", "intercooler"], "problem_keywords": ["no arranca", "se apaga", "humo"] },
+  { "slug": "refrigeracion", "name": "Refrigeracion", "keywords": ["radiador", "bomba de agua", "termostato", "refrigeracion", "manguera", "ventilador"], "problem_keywords": ["se calienta", "humo"] },
+  { "slug": "combustible-inyeccion", "name": "Combustible e inyeccion", "keywords": ["nafta", "diesel", "gasoil", "bomba de combustible", "inyector", "filtro de combustible", "bomba de nafta", "bomba de gasoil"], "problem_keywords": ["no arranca", "no enciende", "se apaga"] },
+  { "slug": "encendido-electricidad", "name": "Encendido y electricidad", "keywords": ["bujia", "cable de bujia", "bateria", "alternador", "arranque", "encendido", "electricidad", "fusible"], "problem_keywords": ["no arranca", "no enciende", "se apaga"] },
+  { "slug": "frenos", "name": "Frenos", "keywords": ["freno", "pastillas", "disco", "bomba de freno", "balatas", "caliper", "latiguillo", "tambor", "abs"], "problem_keywords": ["ruido al frenar", "no frena", "frena mal", "chirrido", "derrape"] },
+  { "slug": "suspension", "name": "Suspension", "keywords": ["suspension", "amortiguador", "bieleta", "resorte", "espiral", "copela", "soporte", "barra estabilizadora"], "problem_keywords": ["vibra", "tiembla", "cruje", "ruido"] },
+  { "slug": "direccion", "name": "Direccion", "keywords": ["direccion", "cremallera", "terminal", "rotula", "axial", "columna"], "problem_keywords": ["vibra", "tiembla", "cruje"] },
+  { "slug": "transmision-embrague", "name": "Transmision y embrague", "keywords": ["embrague", "cambio", "transmision", "bimasa", "volante", "cardan", "homocinetica", "kit de embrague"], "problem_keywords": ["no pasa el cambio", "patina", "vibra"] },
+  { "slug": "escape", "name": "Escape", "keywords": ["escape", "silenciador", "caño de escape", "catalizador", "sonda lambda", "sistema de escape"], "problem_keywords": ["humo", "ruido"] },
+  { "slug": "carroceria-accesorios", "name": "Carroceria y accesorios", "keywords": ["parrilla", "rejilla", "parachoques", "faro", "espejo", "manija", "vidrio", "carroceria", "accesorio"], "problem_keywords": [] },
+  { "slug": "climatizacion", "name": "Climatizacion", "keywords": ["climatizacion", "aire acondicionado", "compresor", "evaporador", "condensador", "calefaccion"], "problem_keywords": ["se calienta", "no enfria"] }
+]

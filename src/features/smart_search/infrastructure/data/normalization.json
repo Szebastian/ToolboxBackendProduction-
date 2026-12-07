@@ -1,0 +1,48 @@
+{
+  "abbreviations": {
+    "del": "delantero",
+    "d": "delantero",
+    "delanteros": "delantero",
+    "delanteras": "delantero",
+    "tra": "trasero",
+    "traser": "trasero",
+    "traseros": "trasero",
+    "traseras": "trasero",
+    "izq": "izquierdo",
+    "izquierdos": "izquierdo",
+    "izquierdas": "izquierdo",
+    "der": "derecho",
+    "derechos": "derecho",
+    "derechas": "derecho",
+    "amt": "amortiguador",
+    "bba": "bomba de freno",
+    "corr": "correa",
+    "dist": "distribucion",
+    "nafta": "nafta",
+    "gasoil": "diesel"
+  },
+  "typos": {
+    "parilla": "parrilla",
+    "pastilla de freno": "pastillas de freno",
+    "pastillas freno": "pastillas de freno",
+    "amortiguadore": "amortiguador",
+    "amortiguadores": "amortiguador",
+    "bieletas": "bieleta de suspension",
+    "bielita": "bieleta de suspension",
+    "filtro aceite": "filtro de aceite",
+    "filtro de aceit": "filtro de aceite",
+    "correa dentada": "correa de distribucion",
+    "bomba de nafta": "bomba de combustible",
+    "bomba nafta": "bomba de combustible"
+  },
+  "problem_markers": [
+    "hace ruido", "ruido al frenar", "ruido", "chirrido", "cruje", "vibra", "tiembla",
+    "no frena", "frena mal", "no arranca", "no enciende", "pierde aceite", "se calienta",
+    "derrape", "humo", "no pasa el cambio", "patina", "se apaga", "consume aceite"
+  ],
+  "positions": [
+    "delantero", "delanteros", "delanteras", "trasero", "traseros", "traseras",
+    "izquierdo", "derecho", "izquierda", "derecha", "centro", "superior", "inferior"
+  ],
+  "unit_words": ["unidad", "unidades", "pza", "pieza", "piezas", "pcs", "kit", "juego", "par"]
+}

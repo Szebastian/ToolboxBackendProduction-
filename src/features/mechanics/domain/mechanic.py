@@ -9,6 +9,7 @@ class Mechanic:
     full_name: str
     business_name: Optional[str]
     phone: Optional[str]
+    city: Optional[str] = None
 
     def to_dict(self) -> dict:
         return {
@@ -16,4 +17,5 @@ class Mechanic:
             "full_name": self.full_name,
             "business_name": self.business_name,
             "phone": self.phone,
+            "city": self.city,
         }

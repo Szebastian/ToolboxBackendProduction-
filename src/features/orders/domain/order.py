@@ -17,6 +17,11 @@ class Order(BaseModel):
     paid_by_type: Optional[str] = None
     paid_by_user_id: Optional[str] = None
     paid_at: Optional[datetime] = None
+    payment_verified_at: Optional[datetime] = None
+    delivery_city: Optional[str] = None
+    batch_id: Optional[str] = None
+    latest_proof_status: Optional[str] = None
+    latest_proof_reason: Optional[str] = None
     created_at: Optional[datetime] = None
 
     def is_paid(self) -> bool:

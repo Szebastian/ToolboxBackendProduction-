@@ -1,16 +1,44 @@
-from fastapi import Depends, APIRouter, HTTPException, status
-from src.shared_kernel.infrastructure.security.auth_dependency import usuario_actual
-from src.features.vendor_quoting.application.submit_fast_quote_use_case import SubmitQuoteInputDTO, SubmitFastQuoteUseCase
-from src.features.vendor_quoting.infrastructure.adapters.supabase_vendor_quote_repository import SupabaseVendorQuoteRepository
+from datetime import datetime, timedelta, timezone
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel, Field
+
 from src.features.catalog.infrastructure.adapters.supabase_catalog_repository import SupabaseCatalogRepository
+from src.features.vendor_quoting.application.submit_fast_quote_use_case import (
+    SubmitFastQuoteUseCase,
+    SubmitQuoteInputDTO,
+)
+from src.features.vendor_quoting.infrastructure.adapters.supabase_vendor_quote_repository import (
+    SupabaseVendorQuoteRepository,
+)
+from src.shared_kernel.domain.anti_bypass import assert_clean_text
 from src.shared_kernel.infrastructure.database.supabase_client import get_supabase_admin_client
+from src.shared_kernel.infrastructure.security.auth_dependency import usuario_actual
 
 router = APIRouter(
-    dependencies=[Depends(usuario_actual)],prefix="/quotes", tags=["Vendor Quotes"])
+    dependencies=[Depends(usuario_actual)], prefix="/quotes", tags=["Vendor Quotes"]
+)
+
 
 def get_vendor_quote_repo() -> SupabaseVendorQuoteRepository:
-    supabase = get_supabase_admin_client()
-    return SupabaseVendorQuoteRepository(supabase)
+    return SupabaseVendorQuoteRepository(get_supabase_admin_client())
+
+
+class UpdateQuoteDTO(BaseModel):
+    total_amount: Optional[float] = Field(None, alias="totalAmount", gt=0)
+    validity_hours: Optional[int] = Field(None, alias="validityHours", ge=1, le=168)
+    notes: Optional[str] = None
+    package_size: Optional[str] = Field(None, alias="packageSize", pattern="^(standard|oversized)$")
+    oversized_surcharge: Optional[float] = Field(None, alias="oversizedSurcharge", ge=0)
+
+    class Config:
+        populate_by_name = True
+
+
+class StockIssueDTO(BaseModel):
+    notes: str = Field(..., min_length=3, max_length=300)
+
 
 @router.post("/", status_code=status.HTTP_201_CREATED)
 async def submit_quote(payload: SubmitQuoteInputDTO):
@@ -26,14 +54,59 @@ async def submit_quote(payload: SubmitQuoteInputDTO):
     except Exception as e:
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
 
+
+def _public_quote(q) -> dict:
+    """Proyección pública explícita: ni siquiera se serializa vendor_id."""
+    return {
+        "id": q.id,
+        "parts_request_id": q.parts_request_id,
+        "total_amount": q.total_amount,
+        "currency": q.currency,
+        "validity_hours": q.validity_hours,
+        "expires_at": q.expires_at,
+        "is_expired": q.is_expired(),
+        "status": q.status,
+        "notes": q.notes,
+        "item_photo_url": q.item_photo_url,
+        "part_brand": q.part_brand,
+        "item_condition": q.item_condition,
+        "package_size": q.package_size,
+        "oversized_surcharge": q.oversized_surcharge,
+        "branch_city": q.branch_city,
+        "created_at": q.created_at,
+    }
+
+
 @router.get("/request/{request_id}")
-async def list_quotes_by_request(request_id: str):
+async def list_quotes_by_request(
+    request_id: str,
+    include_expired: bool = Query(default=False, alias="includeExpired"),
+):
     try:
         repo = get_vendor_quote_repo()
         quotes = await repo.find_by_request_id(request_id)
-        return {"success": True, "data": quotes}
+        if not include_expired:
+            quotes = [q for q in quotes if not q.is_expired()]
+        return {"success": True, "data": [_public_quote(q) for q in quotes]}
     except Exception as e:
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
+
+
+@router.get("/customer/{customer_id}")
+async def list_quotes_by_customer(
+    customer_id: str,
+    include_expired: bool = Query(default=False, alias="includeExpired"),
+):
+    """Cotizaciones de todos los pedidos del comprador en una sola llamada."""
+    try:
+        repo = get_vendor_quote_repo()
+        quotes = await repo.find_by_customer(customer_id)
+        if not include_expired:
+            quotes = [q for q in quotes if not q.is_expired()]
+        return {"success": True, "data": [_public_quote(q) for q in quotes]}
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
+
 
 @router.get("/vendor/{vendor_id}")
 async def list_quotes_by_vendor(vendor_id: str):
@@ -41,5 +114,60 @@ async def list_quotes_by_vendor(vendor_id: str):
         repo = get_vendor_quote_repo()
         quotes = await repo.find_by_vendor_id(vendor_id)
         return {"success": True, "data": quotes}
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
+
+
+@router.patch("/{quote_id}")
+async def update_quote_before_acceptance(quote_id: str, payload: UpdateQuoteDTO):
+    """Actualiza precio, TTL o condición de bulto antes de la aceptación (#34, #37)."""
+    updates: dict = {}
+    if payload.total_amount is not None:
+        updates["total_amount"] = payload.total_amount
+    if payload.validity_hours is not None:
+        updates["validity_hours"] = payload.validity_hours
+        updates["expires_at"] = (datetime.now(timezone.utc) + timedelta(hours=payload.validity_hours)).isoformat()
+    if payload.notes is not None:
+        assert_clean_text(payload.notes, "detalle de la cotización")
+        updates["notes"] = payload.notes
+    if payload.package_size is not None:
+        updates["package_size"] = payload.package_size
+        if payload.package_size == "standard":
+            updates["oversized_surcharge"] = 0.0
+    if payload.oversized_surcharge is not None:
+        updates["oversized_surcharge"] = payload.oversized_surcharge
+    if not updates:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No hay campos para actualizar.")
+    try:
+        repo = get_vendor_quote_repo()
+        updated = await repo.update_quote(quote_id, updates)
+        return {"success": True, "data": updated}
+    except ValueError as ve:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(ve))
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
+
+
+@router.post("/{quote_id}/confirm-prep")
+async def confirm_preparation(quote_id: str):
+    """El repuestero confirma disponibilidad física y preparación tras acreditar pago (#36)."""
+    try:
+        repo = get_vendor_quote_repo()
+        return {"success": True, "data": await repo.confirm_preparation(quote_id)}
+    except ValueError as ve:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(ve))
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
+
+
+@router.post("/{quote_id}/report-stock-issue")
+async def report_stock_issue(quote_id: str, payload: StockIssueDTO):
+    """Informa quiebre de stock post-pago para disparar reposición o reembolso (#36, #54)."""
+    try:
+        assert_clean_text(payload.notes, "motivo de quiebre de stock")
+        repo = get_vendor_quote_repo()
+        return {"success": True, "data": await repo.report_stock_issue(quote_id, payload.notes)}
+    except ValueError as ve:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(ve))
     except Exception as e:
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))

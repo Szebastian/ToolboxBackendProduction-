@@ -4,6 +4,7 @@ Sin red ni dependencias: funciona siempre, incluso offline. Nunca lanza
 excepción; datos desconocidos devuelven spec con 'UNKNOWN' y el VIN intacto.
 """
 import re
+from dataclasses import replace
 from src.features.catalog.domain.ports.vehicle_decoder_port import IVehicleDecoder
 from src.features.catalog.domain.vehicle_spec import (
     EngineFamily,
@@ -75,8 +76,15 @@ class LocalVinDecoder(IVehicleDecoder):
         year = year_from_char(v[9] if len(v) >= 10 else '')
         make_info = WMI_MAP.get(wmi)
 
-        engine = _engine_from_prefix(_engine_prefix(engine_number)) if engine_number \
+        motor_registrado = (engine_number or '').strip()
+        engine = _engine_from_prefix(_engine_prefix(motor_registrado)) if motor_registrado \
             else _UNKNOWN_ENGINE
+        # Si el motor vino del garaje del usuario y su prefijo no está en el mapa,
+        # mostramos la denominación registrada ("1.8 TSI 160cv") en vez de un
+        # prefijo críptico tipo "18T · a confirmar". Es el dato del usuario, no
+        # una inferencia: familia y combustible siguen sin afirmarse.
+        if motor_registrado and engine.family == EngineFamily.UNKNOWN:
+            engine = replace(engine, label=f"{motor_registrado} · a confirmar")
         fuel = engine.family.value if engine.family in (EngineFamily.NAFTA, EngineFamily.DIESEL) else 'unknown'
 
         return VehicleSpec(

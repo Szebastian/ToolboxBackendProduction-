@@ -39,14 +39,18 @@ class DelegateRequestToMechanicUseCase:
 
         access_url = f"{self.frontend_base_url}/guest/mechanic?token={raw_token}"
 
-        await self.messaging_notifier.send_whatsapp_delegation_link(
-            phone=dto.mechanic_phone,
+        # Cero WhatsApp: el aviso y el enlace quedan dentro del panel.
+        await self.messaging_notifier.notify_delegation_ready(
             mechanic_name=dto.mechanic_name,
-            direct_url=access_url
+            direct_url=access_url,
+            parts_request_id=dto.parts_request_id,
+            token_id=delegation_token.id,
+            expires_at=expires_at.isoformat(),
         )
 
         return DelegateRequestOutputDTO(
             token_id=delegation_token.id,
             access_url=access_url,
-            expires_at=expires_at.isoformat()
+            expires_at=expires_at.isoformat(),
+            notification_channel="panel",
         )

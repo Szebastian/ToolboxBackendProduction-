@@ -1,3 +1,5 @@
+import re
+
 from fastapi import Depends, APIRouter, HTTPException, status, Query, Request
 from src.shared_kernel.infrastructure.security.auth_dependency import usuario_actual
 from src.shared_kernel.infrastructure.security.rate_limit import limitar
@@ -8,6 +10,11 @@ from src.features.catalog.infrastructure.adapters.supabase_catalog_search import
 from src.features.catalog.infrastructure.adapters.ml_products_adapter import MLProductsAdapter
 from src.features.catalog.infrastructure.adapters.vehicle_cache_adapter import VehicleCacheAdapter
 from src.features.catalog.infrastructure.adapters.local_vin_decoder import LocalVinDecoder
+from src.features.catalog.infrastructure.adapters.nhtsa_vin_lookup import NhtsaVinLookup
+from src.features.catalog.infrastructure.adapters.tiendanube_storefront_adapter import TiendanubeStorefrontAdapter
+from src.features.catalog.infrastructure.adapters.woocommerce_store_api_adapter import WooCommerceStoreApiAdapter
+from src.features.catalog.infrastructure.adapters.external_catalog_aggregator import ExternalCatalogAggregator
+from src.features.catalog.domain.ports.external_catalog_port import IExternalCatalog
 from src.features.catalog.application.dtos.catalog_dtos import DecodeVehicleInput, SearchQuery, SearchVehicleContext
 from src.features.catalog.application.use_cases.decode_vehicle_use_case import DecodeVehicleUseCase
 from src.features.catalog.application.use_cases.get_taxonomy_use_case import GetTaxonomyUseCase
@@ -20,6 +27,22 @@ router = APIRouter(
 def get_catalog_repo() -> SupabaseCatalogRepository:
     supabase = get_supabase_admin_client()
     return SupabaseCatalogRepository(supabase)
+
+
+def get_external_catalog() -> IExternalCatalog | None:
+    """Catálogos libres habilitados (Tiendanube y/o WooCommerce).
+
+    Cada adapter se activa solo con su flag en .env y una tienda configurada.
+    Si ninguno está activo devolvemos None y la búsqueda sigue igual.
+    """
+    adapters = []
+    tiendanube = TiendanubeStorefrontAdapter()
+    if tiendanube.enabled:
+        adapters.append(tiendanube)
+    woocommerce = WooCommerceStoreApiAdapter()
+    if woocommerce.enabled:
+        adapters.append(woocommerce)
+    return ExternalCatalogAggregator(adapters) if adapters else None
 
 
 @router.get("/")
@@ -59,6 +82,28 @@ async def decode_vehicle(vin: str = Query(..., min_length=1),
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
 
 
+@router.get("/vin")
+async def lookup_vin(request: Request,
+                     vin: str = Query(..., min_length=1),
+                     engine_number: str | None = Query(default=None)):
+    """VIN -> vehículo. Local (WMI Mercosur) + VPIC/NHTSA cuando está disponible.
+
+    Rate limit: 60 consultas/hora por IP.
+    """
+    limitar(request, 60)
+    clean = re.sub(r'[^A-Z0-9]', '', (vin or '').upper())
+    if len(clean) != 17:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
+                            detail="El VIN debe tener 17 caracteres alfanuméricos.")
+    try:
+        data = await NhtsaVinLookup().lookup(clean, engine_number)
+        return {"success": True, "data": data}
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
+
+
 @router.get("/search")
 async def hybrid_search(request: Request,
                         q: str = Query(..., min_length=1),
@@ -78,6 +123,7 @@ async def hybrid_search(request: Request,
             catalog_search=SupabaseCatalogSearch(supabase),
             ml=MLProductsAdapter(supabase),
             cache=supabase,
+            external=get_external_catalog(),
         )
         ctx = SearchVehicleContext(vin=vin, engine_number=engine_number, position=position)
         res = await uc.execute(SearchQuery(query=q, ctx=ctx, limit=limit))
@@ -98,6 +144,7 @@ async def hybrid_search(request: Request,
                         "compatible": r.compatible,
                         "catalog_part_id": r.catalog_part_id,
                         "permalink": r.permalink,
+                        "stock": r.stock,
                     } for r in res.results
                 ],
             },

@@ -14,6 +14,7 @@ class DelegateRequestOutputDTO(BaseModel):
     token_id: str = Field(..., alias="tokenId")
     access_url: str = Field(..., alias="accessUrl")
     expires_at: str = Field(..., alias="expiresAt")
+    notification_channel: str = Field(default="panel", alias="notificationChannel")
 
     class Config:
         populate_by_name = True

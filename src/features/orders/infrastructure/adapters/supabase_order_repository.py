@@ -86,7 +86,35 @@ class SupabaseOrderRepository(IOrderRepository):
         res = self.supabase.table("orders").select("*").eq("buyer_id", buyer_id).order("created_at", desc=True).execute()
         if not res or not res.data:
             return []
-        return [self._map(o) for o in res.data]
+        orders = [self._map(o) for o in res.data]
+        await self._attach_latest_proof(orders)
+        return orders
+
+    async def _attach_latest_proof(self, orders: List[Order]) -> None:
+        """Adjunta el último comprobante para que el comprador vea el estado real."""
+        ids = [o.id for o in orders]
+        if not ids:
+            return
+        try:
+            res = (
+                self.supabase.table("payment_proofs")
+                .select("order_id, status, rejection_reason, created_at")
+                .in_("order_id", ids)
+                .order("created_at", desc=True)
+                .execute()
+            )
+        except Exception:
+            # La migración 04_payment_circuit.sql puede no estar aplicada todavía:
+            # el listado de pedidos debe seguir funcionando igual.
+            return
+        latest: Dict[str, Dict] = {}
+        for proof in (res.data or []):
+            latest.setdefault(proof["order_id"], proof)
+        for order in orders:
+            proof = latest.get(order.id)
+            if proof:
+                order.latest_proof_status = proof.get("status")
+                order.latest_proof_reason = proof.get("rejection_reason")
 
     async def update_paid(self, order: Order) -> None:
         payload = {
@@ -112,5 +140,8 @@ class SupabaseOrderRepository(IOrderRepository):
             paid_by_type=o.get("paid_by_type"),
             paid_by_user_id=o.get("paid_by_user_id"),
             paid_at=datetime.fromisoformat(o["paid_at"]) if o.get("paid_at") else None,
+            payment_verified_at=datetime.fromisoformat(o["payment_verified_at"]) if o.get("payment_verified_at") else None,
+            delivery_city=o.get("delivery_city"),
+            batch_id=o.get("batch_id"),
             created_at=datetime.fromisoformat(o["created_at"]) if o.get("created_at") else None,
         )

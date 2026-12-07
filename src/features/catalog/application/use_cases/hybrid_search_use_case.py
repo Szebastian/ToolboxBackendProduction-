@@ -1,6 +1,8 @@
-"""Hybrid catalog search: filtra por motor y fusiona catálogo vendedor + MLA."""
+"""Hybrid catalog search: filtra por motor y fusiona catálogo propio, ML y
+catálogo libre externo (Tiendanube Storefront API)."""
 import hashlib
 from src.features.catalog.domain.ports.catalog_search_port import ICatalogSearch
+from src.features.catalog.domain.ports.external_catalog_port import IExternalCatalog
 from src.features.catalog.domain.ports.ml_port import IMercadoLibreClient
 from src.features.catalog.domain.ports.vehicle_decoder_port import IVehicleDecoder
 from src.features.catalog.application.dtos.catalog_dtos import (
@@ -16,11 +18,13 @@ class HybridSearchUseCase:
     def __init__(self, decoder: IVehicleDecoder,
                  catalog_search: ICatalogSearch,
                  ml: IMercadoLibreClient,
-                 cache=None):
+                 cache=None,
+                 external: IExternalCatalog | None = None):
         self.decoder = decoder
         self.search_repo = catalog_search
         self.ml = ml
         self.cache = cache  # supabase client directo (read/write ml_query_cache)
+        self.external = external  # catálogo libre (Storefront API), opcional
 
     async def execute(self, dto: SearchQuery) -> SearchResponse:
         q = (dto.query or '').strip()
@@ -52,7 +56,7 @@ class HybridSearchUseCase:
 
         # 3) Mercado Libre (best-effort; suma, no reemplaza)
         ctx = to_public_dict(spec) if spec else {}
-        ml_items = await self.ml.search_products(q, ctx, limit=min(5, dto.limit))
+        ml_items = await self.ml.search_products(q, ctx, limit=dto.limit)
         for it in ml_items:
             results.append(SearchResultItem(
                 title=it.get("title", ""), source="mercado_libre",
@@ -63,7 +67,29 @@ class HybridSearchUseCase:
                 compatible="unknown",
                 catalog_part_id=None,
                 permalink=it.get("permalink"),
+                stock=it.get("stock"),
             ))
+
+        # 3b) Catálogo libre (Storefront API de Tiendanube / Store API de
+        #     WooCommerce): fuentes públicas reales, sin scraping. Suma fotos,
+        #     precio y stock de la tienda configurada.
+        if self.external is not None:
+            try:
+                ext_items = await self.external.search_products(q, ctx, limit=dto.limit)
+            except Exception:
+                ext_items = []  # nunca rompe la búsqueda
+            for it in ext_items:
+                results.append(SearchResultItem(
+                    title=it.get("title", ""), source=it.get("source", "tiendanube"),
+                    image_url=it.get("image_url"),
+                    oem=it.get("oem"),
+                    price=it.get("price"),
+                    currency=it.get("currency"),
+                    compatible="unknown",
+                    catalog_part_id=None,
+                    permalink=it.get("permalink"),
+                    stock=it.get("stock"),
+                ))
 
         # 4) Persistir OEM encontrados (silencioso)
         try:

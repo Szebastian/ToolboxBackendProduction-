@@ -19,15 +19,10 @@ _MARCAS = [
     "MAZDA", "SCANIA", "SEAT", "SUBARU", "RAM", "DACIA",
 ]
 
-_ocr = None
-
-
 def _get_ocr():
-    global _ocr
-    if _ocr is None:
-        from rapidocr_onnxruntime import RapidOCR
-        _ocr = RapidOCR()
-    return _ocr
+    # Modelo compartido con el escaneo anti-bypass de imágenes.
+    from src.shared_kernel.infrastructure.ocr.local_ocr import get_ocr
+    return get_ocr()
 
 
 def _normalizar_vin(candidato: str) -> str | None:
