@@ -108,12 +108,41 @@ async def list_quotes_by_customer(
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
 
 
+async def _nombres_de_pieza(quotes) -> dict:
+    """Nombre de la pieza cotizada por solicitud (solo el ítem: sin datos del comprador)."""
+    ids = sorted({q.parts_request_id for q in quotes})
+    if not ids:
+        return {}
+    try:
+        supabase = get_supabase_admin_client()
+        res = (
+            supabase.table("parts_request_items")
+            .select("parts_request_id, part_name")
+            .in_("parts_request_id", ids)
+            .execute()
+        )
+        nombres: dict = {}
+        for row in res.data or []:
+            nombres.setdefault(row.get("parts_request_id"), row.get("part_name"))
+        return nombres
+    except Exception:
+        # Sin la tabla disponible el panel degrada a mostrar solo la marca.
+        return {}
+
+
 @router.get("/vendor/{vendor_id}")
 async def list_quotes_by_vendor(vendor_id: str):
+    """Cotizaciones del local: incluye part_name para mostrar pieza + marca en el panel."""
     try:
         repo = get_vendor_quote_repo()
         quotes = await repo.find_by_vendor_id(vendor_id)
-        return {"success": True, "data": quotes}
+        nombres = await _nombres_de_pieza(quotes)
+        data = []
+        for q in quotes:
+            item = dict(q.__dict__)
+            item["part_name"] = nombres.get(q.parts_request_id)
+            data.append(item)
+        return {"success": True, "data": data}
     except Exception as e:
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
 

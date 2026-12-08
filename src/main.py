@@ -14,6 +14,7 @@ from src.features.smart_search.infrastructure.routers.smart_search_router import
 from src.features.ml.infrastructure.routers.ml_router import router as ml_router
 from src.features.uploads.infrastructure.routers.upload_router import router as upload_router
 from src.features.mechanics.infrastructure.routers.mechanic_router import router as mechanic_router
+from src.features.stores.infrastructure.routers.store_router import router as store_router
 from src.features.cedula_extraccion.infrastructure.routers.cedula_router import router as cedula_router
 from src.features.auth_registro.infrastructure.routers.auth_router import router as auth_router
 from src.features.payments.infrastructure.routers.payment_router import router as payment_router
@@ -82,6 +83,7 @@ app.include_router(smart_search_router, prefix="/api/v1")
 app.include_router(ml_router, prefix="/api/v1")
 app.include_router(upload_router, prefix="/api/v1")
 app.include_router(mechanic_router, prefix="/api/v1")
+app.include_router(store_router, prefix="/api/v1")
 app.include_router(cedula_router, prefix="/api/v1")
 app.include_router(auth_router, prefix="/api/v1")
 app.include_router(payment_router, prefix="/api/v1")
