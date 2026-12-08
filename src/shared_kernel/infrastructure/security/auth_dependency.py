@@ -5,8 +5,9 @@ con la sesión activa de Supabase. Este dependency valida ese token contra
 Supabase Auth y expone el usuario al handler.
 
 Modo demo: EXIGIR_JWT=false (default) → los paneles demo (sin contraseña)
-siguen funcionando; si viene un token se valida igual. En producción se
-publica EXIGIR_JWT=true y todo endpoint protegido responde 401 sin token.
+siguen funcionando; si viene un token se valida igual. Es el modo del sitio
+público (toolboxpatagonia.netlify.app). Con EXIGIR_JWT=true todo endpoint
+protegido responde 401 sin token, para entornos que exijan cuenta real.
 """
 import os
 
