@@ -29,3 +29,28 @@ async def list_by_owner(owner_id: str):
         return {"success": True, "data": vehicles}
     except Exception as e:
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
+
+
+@router.get("/{vehicle_id}")
+async def ficha_para_cotizar(vehicle_id: str):
+    """Ficha mínima del vehículo para que el vendedor sepa para qué auto es
+    la pieza. Nunca devuelve patente, VIN ni el dueño: el repuestero solo
+    necesita marca, modelo, año y motor para buscar el repuesto."""
+    try:
+        repo = get_vehicle_repo()
+        vehicle = await repo.find_by_id(vehicle_id)
+        if not vehicle:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No existe ese vehículo.")
+        return {
+            "success": True,
+            "data": {
+                "brand": vehicle.brand,
+                "model": vehicle.model,
+                "year": vehicle.year,
+                "engine_details": vehicle.engine_details,
+            },
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
