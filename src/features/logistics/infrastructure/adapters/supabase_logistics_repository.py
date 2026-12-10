@@ -168,6 +168,7 @@ class SupabaseLogisticsRepository:
         courier_id: Optional[str] = None,
         batch_id: Optional[str] = None,
         status: Optional[str] = None,
+        order_id: Optional[str] = None,
     ) -> list[dict]:
         query = (
             self.supabase.table("shipment_legs")
@@ -179,6 +180,8 @@ class SupabaseLogisticsRepository:
             query = query.eq("courier_id", courier_id)
         if batch_id:
             query = query.eq("batch_id", batch_id)
+        if order_id:
+            query = query.eq("order_id", order_id)
         if status:
             query = query.eq("status", status)
         res = query.execute()

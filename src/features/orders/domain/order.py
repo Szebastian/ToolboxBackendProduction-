@@ -22,6 +22,8 @@ class Order(BaseModel):
     batch_id: Optional[str] = None
     latest_proof_status: Optional[str] = None
     latest_proof_reason: Optional[str] = None
+    latest_proof_url: Optional[str] = None
+    latest_proof_at: Optional[datetime] = None
     created_at: Optional[datetime] = None
 
     def is_paid(self) -> bool:

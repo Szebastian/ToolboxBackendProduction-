@@ -175,11 +175,14 @@ async def list_route_legs(
     courier_id: Optional[str] = Query(default=None, alias="courierId"),
     batch_id: Optional[str] = Query(default=None, alias="batchId"),
     leg_status: Optional[str] = Query(default=None, alias="status"),
+    order_id: Optional[str] = Query(default=None, alias="orderId"),
 ):
     """Hoja de ruta multi-tarea ordenada por salida y tramo (#39)."""
     try:
         repo = get_logistics_repo()
-        legs = await repo.list_route_legs(courier_id=courier_id, batch_id=batch_id, status=leg_status)
+        legs = await repo.list_route_legs(
+            courier_id=courier_id, batch_id=batch_id, status=leg_status, order_id=order_id
+        )
         return {"success": True, "data": legs}
     except Exception as e:
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))

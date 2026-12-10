@@ -98,7 +98,7 @@ class SupabaseOrderRepository(IOrderRepository):
         try:
             res = (
                 self.supabase.table("payment_proofs")
-                .select("order_id, status, rejection_reason, created_at")
+                .select("order_id, status, rejection_reason, proof_url, created_at")
                 .in_("order_id", ids)
                 .order("created_at", desc=True)
                 .execute()
@@ -115,6 +115,9 @@ class SupabaseOrderRepository(IOrderRepository):
             if proof:
                 order.latest_proof_status = proof.get("status")
                 order.latest_proof_reason = proof.get("rejection_reason")
+                order.latest_proof_url = proof.get("proof_url")
+                if proof.get("created_at"):
+                    order.latest_proof_at = datetime.fromisoformat(proof["created_at"])
 
     async def update_paid(self, order: Order) -> None:
         payload = {
