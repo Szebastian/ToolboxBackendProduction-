@@ -14,7 +14,13 @@ def get_delegate_use_case() -> DelegateRequestToMechanicUseCase:
     supabase = get_supabase_admin_client()
     repo = SupabaseDelegationTokenRepository(supabase)
     notifier = PanelOutboxNotifier(supabase)
-    frontend_url = os.getenv("FRONTEND_URL", "http://localhost:4300")
+    frontend_url = os.getenv("FRONTEND_URL")
+    if not frontend_url:
+        # En producción Render/Netlify, FRONTEND_URL es OBLIGATORIA.
+        # Solo caemos a localhost si no estamos en un entorno de servidor.
+        if os.getenv("RENDER"):
+            raise RuntimeError("ERROR: FRONTEND_URL no configurada en Render")
+        frontend_url = "http://localhost:4300"
     return DelegateRequestToMechanicUseCase(repo, notifier, frontend_url)
 
 @router.post("/delegate", status_code=status.HTTP_201_CREATED)

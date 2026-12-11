@@ -1,7 +1,7 @@
 from fastapi import Depends, APIRouter, HTTPException, status
 from src.shared_kernel.infrastructure.security.auth_dependency import usuario_actual
 from src.features.orders.application.create_order_use_case import CreateOrderInputDTO, CreateOrderUseCase
-from src.features.orders.application.mark_order_paid_use_case import MarkOrderPaidInputDTO, MarkOrderPaidUseCase
+from src.features.orders.application.mark_order_paid_use_case import MarkOrderPaidInputDTO
 from src.features.orders.infrastructure.adapters.supabase_order_repository import SupabaseOrderRepository
 from src.shared_kernel.infrastructure.database.supabase_client import get_supabase_admin_client
 
@@ -31,16 +31,20 @@ async def create_order(payload: CreateOrderInputDTO):
 
 @router.post("/{order_id}/mark-paid")
 async def mark_order_paid(order_id: str, payload: MarkOrderPaidInputDTO):
-    """Registra el pago de la orden (pasarela: comprobante / transferencia)."""
-    try:
-        repo = get_order_repo()
-        use_case = MarkOrderPaidUseCase(repo)
-        order = await use_case.execute(order_id, payload.paid_by_type, payload.paid_by_user_id)
-        return {"success": True, "data": order}
-    except ValueError as ve:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(ve))
-    except Exception as e:
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
+    """Deshabilitado: el pago solo lo aprueba el administrador.
+
+    Aprobar por esta ruta marcaba `paid` sin revisar la transferencia y
+    habilitaba el seguimiento del comprador sin control. La única vía real
+    es `POST /proofs/{id}/verify` (admin), que valida el comprobante,
+    registra `payment_verified_at` y crea los tramos del envío.
+    """
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail=(
+            "Aprobación de pago reservada al administrador: "
+            "usar POST /proofs/{proof_id}/verify."
+        ),
+    )
 
 
 @router.get("/buyer/{buyer_id}")

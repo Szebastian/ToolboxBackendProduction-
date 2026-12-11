@@ -37,10 +37,15 @@ _origins = [
 if os.getenv("FRONTEND_URL"):
     _origins.append(os.getenv("FRONTEND_URL").strip())
 if not _origins:
-    _origins = [
-        "http://localhost:4300",
-        "http://127.0.0.1:4300",
-    ]
+    if os.getenv("RENDER"):
+        # En producción no permitimos fallbacks a localhost por seguridad.
+        # Se deben configurar CORS_ORIGINS o FRONTEND_URL en el dashboard de Render.
+        _origins = []
+    else:
+        _origins = [
+            "http://localhost:4300",
+            "http://127.0.0.1:4300",
+        ]
 
 app.add_middleware(
     CORSMiddleware,
