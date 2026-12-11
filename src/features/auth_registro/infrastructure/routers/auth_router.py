@@ -1,5 +1,11 @@
+import os
 import re
+import secrets
+import smtplib
+import time
+from email.message import EmailMessage
 
+import httpx
 from fastapi import APIRouter, HTTPException, Request, status
 from pydantic import BaseModel, Field
 from src.shared_kernel.infrastructure.database.supabase_client import get_supabase_admin_client
@@ -144,3 +150,103 @@ async def registrar_usuario(payload: RegistroDTO, request: Request):
             "vehiculo": vehiculo_creado,
         },
     }
+
+
+class AdminDemoVerificarPinDTO(BaseModel):
+    pin: str = Field(min_length=4, max_length=12)
+
+
+_ADMIN_DEMO_EMAIL = os.getenv("ADMIN_DEMO_EMAIL", "sebastianmarcoscontreras@gmail.com").strip().lower()
+_ADMIN_PIN_TTL_SEG = 600
+_ADMIN_PINS: dict[str, tuple[str, float, int]] = {}
+
+
+def _enviar_email_pin(destinatario: str, pin: str) -> None:
+    """Envía el PIN de 6 dígitos por Resend o SMTP (Gmail/custom)."""
+    asunto = "Toolbox Patagonia · PIN de acceso administrador"
+    cuerpo = (
+        f"Tu PIN de acceso para ver las demos de Toolbox Patagonia es:\n\n"
+        f"    {pin}\n\n"
+        f"Vence en 10 minutos y es de un solo uso."
+    )
+
+    resend_key = os.getenv("RESEND_API_KEY", "").strip()
+    if resend_key:
+        from_email = os.getenv("RESEND_FROM_EMAIL", "Toolbox Patagonia <onboarding@resend.dev>").strip()
+        r = httpx.post(
+            "https://api.resend.com/emails",
+            headers={"Authorization": f"Bearer {resend_key}"},
+            json={"from": from_email, "to": [destinatario], "subject": asunto, "text": cuerpo},
+            timeout=15.0,
+        )
+        if r.status_code >= 400:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail=f"Error al enviar email con Resend: {r.text}",
+            )
+        return
+
+    smtp_user = os.getenv("SMTP_USER", "").strip()
+    smtp_pass = os.getenv("SMTP_PASS", "").strip()
+    if smtp_user and smtp_pass:
+        smtp_host = os.getenv("SMTP_HOST", "smtp.gmail.com").strip()
+        smtp_port = int(os.getenv("SMTP_PORT", "587"))
+        msg = EmailMessage()
+        msg["Subject"] = asunto
+        msg["From"] = os.getenv("SMTP_FROM", smtp_user).strip()
+        msg["To"] = destinatario
+        msg.set_content(cuerpo)
+
+        with smtplib.SMTP(smtp_host, smtp_port, timeout=15) as server:
+            server.starttls()
+            server.login(smtp_user, smtp_pass)
+            server.send_message(msg)
+        return
+
+    raise HTTPException(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        detail="Falta configurar SMTP_USER y SMTP_PASS (o RESEND_API_KEY) en toolbox-backend/.env para enviar el PIN por correo.",
+    )
+
+
+@router.post("/admin-demo/solicitar-pin")
+async def solicitar_pin_admin(request: Request):
+    """Genera un PIN de 6 dígitos y lo envía al correo del administrador autorizado."""
+    limitar(request, maximo=5)
+    pin = f"{secrets.randbelow(900000) + 100000}"
+    _ADMIN_PINS[_ADMIN_DEMO_EMAIL] = (pin, time.time() + _ADMIN_PIN_TTL_SEG, 0)
+    try:
+        _enviar_email_pin(_ADMIN_DEMO_EMAIL, pin)
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"No se pudo enviar el correo al administrador: {e}",
+        )
+    return {"success": True, "data": {"enviado": True}}
+
+
+@router.post("/admin-demo/verificar-pin")
+async def verificar_pin_admin(payload: AdminDemoVerificarPinDTO, request: Request):
+    """Valida el PIN de 6 dígitos enviado al correo del administrador."""
+    limitar(request, maximo=10)
+    registro = _ADMIN_PINS.get(_ADMIN_DEMO_EMAIL)
+    if not registro:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Primero solicitá un PIN al correo.")
+
+    pin_real, expira, intentos = registro
+    if time.time() > expira:
+        _ADMIN_PINS.pop(_ADMIN_DEMO_EMAIL, None)
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="El PIN venció. Solicitá uno nuevo.")
+
+    if intentos >= 5:
+        _ADMIN_PINS.pop(_ADMIN_DEMO_EMAIL, None)
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="Demasiados intentos. Solicitá un PIN nuevo.")
+
+    if not secrets.compare_digest(payload.pin.strip(), pin_real):
+        _ADMIN_PINS[_ADMIN_DEMO_EMAIL] = (pin_real, expira, intentos + 1)
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="PIN incorrecto.")
+
+    _ADMIN_PINS.pop(_ADMIN_DEMO_EMAIL, None)
+    return {"success": True, "data": {"autorizado": True, "email": _ADMIN_DEMO_EMAIL}}
