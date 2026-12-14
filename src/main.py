@@ -36,6 +36,16 @@ _origins = [
 ]
 if os.getenv("FRONTEND_URL"):
     _origins.append(os.getenv("FRONTEND_URL").strip())
+
+# Agregamos dominios oficiales que siempre deben estar permitidos
+_official_origins = [
+    "https://hoyrepuestos.com",
+    "https://www.hoyrepuestos.com",
+]
+for origin in _official_origins:
+    if origin not in _origins:
+        _origins.append(origin)
+
 if not _origins:
     if os.getenv("RENDER"):
         # En producción no permitimos fallbacks a localhost por seguridad.
