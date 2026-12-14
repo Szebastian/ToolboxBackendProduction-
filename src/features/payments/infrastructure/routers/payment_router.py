@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from typing import Optional
 from uuid import uuid4
 
-from fastapi import Depends, APIRouter, HTTPException, status
+from fastapi import Depends, APIRouter, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
 from src.features.payments.application.submit_payment_proof_use_case import (
@@ -53,6 +53,17 @@ async def list_pending_proofs():
     try:
         payments, _ = get_repos()
         return {"success": True, "data": await payments.list_pending()}
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
+
+
+@router.get("/notifications")
+async def list_buyer_notifications(buyerId: str = Query(..., alias="buyerId")):
+    """Notificaciones in-app del comprador (event_outbox): pago acreditado con
+    la tanda de la mañana/tarde y rechazos de comprobante."""
+    try:
+        payments, _ = get_repos()
+        return {"success": True, "data": await payments.list_notifications(buyerId)}
     except Exception as e:
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
 

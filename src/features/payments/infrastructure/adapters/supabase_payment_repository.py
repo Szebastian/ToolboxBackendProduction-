@@ -53,7 +53,9 @@ class SupabasePaymentRepository:
             self.supabase.table("payment_proofs")
             .select("*, orders(*)")
             .eq("status", "pending")
-            .order("created_at")
+            # Más recientes primero: lo que acaba de cargar el comprador es lo
+            # que el administrador tiene que ver arriba de todo.
+            .order("created_at", desc=True)
             .execute()
         )
         proofs = res.data or []
@@ -77,7 +79,102 @@ class SupabasePaymentRepository:
             for p in proofs:
                 order = p.get("orders") or {}
                 p["buyer"] = por_id.get(order.get("buyer_id"))
+        await self._adjuntar_producto(proofs)
         return proofs
+
+    async def _adjuntar_producto(self, proofs: list[dict]) -> None:
+        """Suma QUÉ se vendió a cada comprobante: ítems de la solicitud,
+        vehículo, cotización aceptada, local que cotizó y fotos del producto.
+        La bandeja del admin necesita ver el producto, no sólo el monto.
+        Si falta alguna tabla la bandeja degrada a los datos básicos."""
+        if not proofs:
+            return
+        orders = [p.get("orders") or {} for p in proofs]
+        request_ids = sorted({o.get("parts_request_id") for o in orders if o.get("parts_request_id")})
+        quote_ids = sorted({o.get("vendor_quote_id") for o in orders if o.get("vendor_quote_id")})
+
+        solicitudes: dict[str, dict] = {}
+        if request_ids:
+            try:
+                res = (
+                    self.supabase.table("parts_requests")
+                    .select(
+                        "id, vehicle_id, urgency_level, "
+                        "parts_request_items(part_name, part_number, quantity, "
+                        "description, sample_photo_url)"
+                    )
+                    .in_("id", request_ids)
+                    .execute()
+                )
+                solicitudes = {r["id"]: r for r in (res.data or [])}
+            except Exception:
+                solicitudes = {}
+
+        cotizaciones: dict[str, dict] = {}
+        if quote_ids:
+            try:
+                res = (
+                    self.supabase.table("vendor_quotes")
+                    .select(
+                        "id, vendor_id, total_amount, currency, status, part_brand, "
+                        "item_condition, package_size, oversized_surcharge, "
+                        "item_photo_url, notes, created_at"
+                    )
+                    .in_("id", quote_ids)
+                    .execute()
+                )
+                cotizaciones = {q["id"]: q for q in (res.data or [])}
+            except Exception:
+                cotizaciones = {}
+
+        vehicle_ids = sorted({
+            s.get("vehicle_id") for s in solicitudes.values() if s.get("vehicle_id")
+        })
+        vehiculos: dict[str, dict] = {}
+        if vehicle_ids:
+            try:
+                res = (
+                    self.supabase.table("vehicles")
+                    .select("id, brand, model, year")
+                    .in_("id", vehicle_ids)
+                    .execute()
+                )
+                vehiculos = {v["id"]: v for v in (res.data or [])}
+            except Exception:
+                vehiculos = {}
+
+        vendor_ids = sorted({
+            q.get("vendor_id") for q in cotizaciones.values() if q.get("vendor_id")
+        })
+        locales: dict[str, dict] = {}
+        if vendor_ids:
+            try:
+                # vendor_quotes.vendor_id guarda el dueño (users.id), no el id
+                # de la fila en stores: se busca por owner_id como hace la cola.
+                res = (
+                    self.supabase.table("stores")
+                    .select("owner_id, name, city")
+                    .in_("owner_id", vendor_ids)
+                    .execute()
+                )
+                locales = {s["owner_id"]: s for s in (res.data or [])}
+            except Exception:
+                locales = {}
+
+        for p in proofs:
+            order = p.get("orders") or {}
+            solicitud = solicitudes.get(order.get("parts_request_id"))
+            if solicitud:
+                vid = solicitud.get("vehicle_id")
+                solicitud = dict(solicitud)
+                solicitud["vehicle"] = vehiculos.get(vid) if vid else None
+            p["request"] = solicitud
+            cotizacion = cotizaciones.get(order.get("vendor_quote_id"))
+            if cotizacion:
+                cotizacion = dict(cotizacion)
+                vendor_id = cotizacion.pop("vendor_id", None)
+                cotizacion["store"] = locales.get(vendor_id) if vendor_id else None
+            p["quote"] = cotizacion
 
     # ── Línea de tiempo ──
     async def add_event(self, order_id: str, event_type: str, actor_type: str,
@@ -114,6 +211,29 @@ class SupabasePaymentRepository:
         except Exception:
             # Un evento repetido no debe romper la operación principal.
             pass
+
+    async def list_notifications(self, buyer_id: str) -> list[dict]:
+        """Notificaciones in-app del comprador: lee el outbox (el rol servicio
+        sí pasa RLS) y se queda con las que apuntan a este comprador."""
+        if not buyer_id:
+            return []
+        try:
+            res = (
+                self.supabase.table("event_outbox")
+                .select("id, topic, payload, created_at")
+                .in_("topic", ["payment.verified", "payment.rejected"])
+                .order("created_at", desc=True)
+                .limit(50)
+                .execute()
+            )
+        except Exception:
+            return []
+        rows = []
+        for r in (res.data or []):
+            payload = r.get("payload") or {}
+            if payload.get("buyerId") == buyer_id:
+                rows.append(r)
+        return rows
 
     # ── Reembolsos y saldos a favor (#46, #54) ──
     async def create_refund(self, payload: dict) -> dict:

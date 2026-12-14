@@ -102,7 +102,9 @@ async def list_quotes_by_customer(
         repo = get_vendor_quote_repo()
         quotes = await repo.find_by_customer(customer_id)
         if not include_expired:
-            quotes = [q for q in quotes if not q.is_expired()]
+            # Una cotización aceptada no "vence": es la base de una orden viva
+            # y el comprador necesita su historial aunque haya pasado el plazo.
+            quotes = [q for q in quotes if not q.is_expired() or q.status == "ACCEPTED"]
         return {"success": True, "data": [_public_quote(q) for q in quotes]}
     except Exception as e:
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))

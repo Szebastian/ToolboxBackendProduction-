@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 from typing import List, Optional
 from uuid import uuid4
+import asyncio
 
 from supabase import Client
 
@@ -197,13 +198,17 @@ class SupabasePartsRequestRepository(IPartsRequestRepository):
         return res.data[0]
 
     async def list_clarifications(self, request_id: str) -> list[dict]:
-        res = (
-            self.supabase.table("request_clarifications")
-            .select("*")
-            .eq("parts_request_id", request_id)
-            .order("created_at")
-            .execute()
-        )
+        # .execute() del cliente supabase es síncrono: correrlo en un hilo evita
+        # bloquear el event loop cuando el panel dispara una llamada por pedido.
+        def _query():
+            return (
+                self.supabase.table("request_clarifications")
+                .select("*")
+                .eq("parts_request_id", request_id)
+                .order("created_at")
+                .execute()
+            )
+        res = await asyncio.to_thread(_query)
         return res.data or []
 
     async def add_clarification(self, payload: dict) -> dict:

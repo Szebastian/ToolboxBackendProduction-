@@ -83,9 +83,16 @@ def _phone_findings(text: str, strict: bool) -> Iterable[BypassFinding]:
         contexto = bool(_PHONE_CONTEXT.search(text[max(0, match.start() - 28):match.start()]))
 
         if strict:
-            # En una foto no se puede distinguir un número de pieza de un
-            # teléfono: solo se bloquea con prefijo internacional, 0 inicial
-            # o una palabra de contacto explícita.
+            # En una foto (OCR) no se puede distinguir un número de pieza de un
+            # teléfono con total certeza. Para reducir falsos positivos:
+            # 1. Ignoramos números de 13 dígitos que empiezan con 0 (EAN-13).
+            if len(digits) == 13 and digits.startswith("0"):
+                continue
+            # 2. Si empieza con 0, exigimos que tenga el largo de un teléfono
+            # de Argentina (11 dígitos) o que tenga palabras de contexto.
+            if digits.startswith("0") and len(digits) != 11 and not contexto:
+                continue
+
             if explicito or contexto:
                 yield BypassFinding("telefono", raw)
             continue

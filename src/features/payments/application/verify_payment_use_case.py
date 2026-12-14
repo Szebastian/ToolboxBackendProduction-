@@ -49,7 +49,8 @@ class VerifyPaymentUseCase:
                 "verified_by": dto.admin_id,
                 "verified_at": now,
             })
-            detail = {"proofId": proof_id, "reason": reason, "amount": float(proof["amount"])}
+            detail = {"proofId": proof_id, "reason": reason, "amount": float(proof["amount"]),
+                      "buyerId": order.get("buyer_id")}
             await self.payments.add_event(order["id"], "payment_rejected", "admin", dto.admin_id, detail)
             await self.payments.emit_event(
                 "payment.rejected", {"orderId": order["id"], **detail},
@@ -83,6 +84,8 @@ class VerifyPaymentUseCase:
             "window": batch["dispatch_window"],
             "cutoffAt": batch["cutoff_at"],
             "dispatchAt": batch["cutoff"]["dispatchAt"],
+            # El comprador filtra sus notificaciones por este id (event_outbox).
+            "buyerId": order.get("buyer_id"),
         }
         await self.payments.add_event(order["id"], "payment_verified", "admin", dto.admin_id, detail)
         await self.payments.emit_event(
