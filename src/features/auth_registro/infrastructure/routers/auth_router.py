@@ -182,10 +182,11 @@ _ADMIN_PINS: dict[str, tuple[str, float, int]] = {}
 
 def _enviar_email_pin(destinatario: str, pin: str) -> None:
     """Envía el PIN de 6 dígitos por Resend o SMTP (Gmail/custom)."""
-    asunto = "Hoy Repuestos · PIN de acceso administrador"
+    asunto = "Hoy es un gran día para avanzar 🚀 Tu PIN de Hoy Repuestos"
     cuerpo_texto = (
-        f"Tu PIN de acceso para Hoy Repuestos es: {pin}\n\n"
-        f"Vence en 10 minutos y es de un solo uso."
+        f"¡Hola! Hoy es un buen día para conseguir tus repuestos.\n\n"
+        f"Tu código de acceso para el panel de Hoy Repuestos es: {pin}\n\n"
+        f"Este código vence en 10 minutos por tu seguridad."
     )
     cuerpo_html = f"""
     <!DOCTYPE html>
@@ -193,66 +194,88 @@ def _enviar_email_pin(destinatario: str, pin: str) -> None:
     <head>
         <style>
             .email-container {{
-                font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+                font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
                 max-width: 500px;
                 margin: 0 auto;
-                padding: 20px;
-                border: 1px solid #e0e0e0;
-                border-radius: 12px;
-                color: #333;
+                padding: 30px;
+                border: 1px solid #f0f0f0;
+                border-radius: 16px;
+                color: #2d3436;
+                background-color: #ffffff;
             }}
             .header {{
                 text-align: center;
-                padding-bottom: 20px;
-                border-bottom: 2px solid #f0f0f0;
+                padding-bottom: 25px;
             }}
-            .header h1 {{
+            .brand-name {{
                 color: #e63946;
                 margin: 0;
-                font-size: 24px;
+                font-size: 28px;
+                font-weight: 800;
+                letter-spacing: -0.5px;
+            }}
+            .tagline {{
+                color: #636e72;
+                font-size: 14px;
+                margin-top: 5px;
+                font-style: italic;
             }}
             .content {{
-                padding: 30px 0;
+                padding: 20px 0;
                 text-align: center;
+                border-top: 2px solid #f9f9f9;
+                border-bottom: 2px solid #f9f9f9;
+            }}
+            .greeting {{
+                font-size: 18px;
+                font-weight: 600;
+                margin-bottom: 10px;
             }}
             .pin-container {{
                 background-color: #f8f9fa;
-                border: 2px dashed #e63946;
-                border-radius: 8px;
-                padding: 20px;
-                margin: 20px 0;
+                border: 2px solid #e63946;
+                border-radius: 12px;
+                padding: 25px;
+                margin: 25px 0;
                 display: inline-block;
+                box-shadow: 0 4px 6px rgba(230, 57, 70, 0.1);
             }}
             .pin-code {{
-                font-size: 42px;
-                font-weight: bold;
-                letter-spacing: 8px;
+                font-size: 48px;
+                font-weight: 900;
+                letter-spacing: 10px;
                 color: #1d3557;
                 margin: 0;
+            }}
+            .security-note {{
+                font-size: 13px;
+                color: #b2bec3;
+                margin-top: 20px;
             }}
             .footer {{
                 text-align: center;
                 font-size: 12px;
-                color: #888;
-                border-top: 1px solid #f0f0f0;
-                padding-top: 20px;
+                color: #a4b0be;
+                padding-top: 25px;
             }}
         </style>
     </head>
     <body>
         <div class="email-container">
             <div class="header">
-                <h1>Hoy Repuestos</h1>
+                <h1 class="brand-name">Hoy Repuestos</h1>
+                <p class="tagline">"Porque hoy es un buen día para pedir repuestos"</p>
             </div>
             <div class="content">
-                <p>Tu PIN de acceso administrador es:</p>
+                <p class="greeting">¡Hola! 🚀</p>
+                <p>Estás a un paso de ingresar. Usá el siguiente PIN de seguridad para verificar tu acceso:</p>
                 <div class="pin-container">
                     <p class="pin-code">{pin}</p>
                 </div>
-                <p>Este código vence en <strong>10 minutos</strong> y es de un solo uso.</p>
+                <p class="security-note">Este código es de uso único y vencerá en 10 minutos.</p>
             </div>
             <div class="footer">
-                <p>Toolbox Patagonia para Hoy Repuestos</p>
+                <p>Desarrollado por <strong>Toolbox Patagonia</strong> para Hoy Repuestos</p>
             </div>
         </div>
     </body>
