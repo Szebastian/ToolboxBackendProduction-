@@ -182,20 +182,96 @@ _ADMIN_PINS: dict[str, tuple[str, float, int]] = {}
 
 def _enviar_email_pin(destinatario: str, pin: str) -> None:
     """Envía el PIN de 6 dígitos por Resend o SMTP (Gmail/custom)."""
-    asunto = "Toolbox Patagonia · PIN de acceso administrador"
-    cuerpo = (
-        f"Tu PIN de acceso para ver las demos de Toolbox Patagonia es:\n\n"
-        f"    {pin}\n\n"
+    asunto = "Hoy Repuestos · PIN de acceso administrador"
+    cuerpo_texto = (
+        f"Tu PIN de acceso para Hoy Repuestos es: {pin}\n\n"
         f"Vence en 10 minutos y es de un solo uso."
     )
+    cuerpo_html = f"""
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <style>
+            .email-container {{
+                font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+                max-width: 500px;
+                margin: 0 auto;
+                padding: 20px;
+                border: 1px solid #e0e0e0;
+                border-radius: 12px;
+                color: #333;
+            }}
+            .header {{
+                text-align: center;
+                padding-bottom: 20px;
+                border-bottom: 2px solid #f0f0f0;
+            }}
+            .header h1 {{
+                color: #e63946;
+                margin: 0;
+                font-size: 24px;
+            }}
+            .content {{
+                padding: 30px 0;
+                text-align: center;
+            }}
+            .pin-container {{
+                background-color: #f8f9fa;
+                border: 2px dashed #e63946;
+                border-radius: 8px;
+                padding: 20px;
+                margin: 20px 0;
+                display: inline-block;
+            }}
+            .pin-code {{
+                font-size: 42px;
+                font-weight: bold;
+                letter-spacing: 8px;
+                color: #1d3557;
+                margin: 0;
+            }}
+            .footer {{
+                text-align: center;
+                font-size: 12px;
+                color: #888;
+                border-top: 1px solid #f0f0f0;
+                padding-top: 20px;
+            }}
+        </style>
+    </head>
+    <body>
+        <div class="email-container">
+            <div class="header">
+                <h1>Hoy Repuestos</h1>
+            </div>
+            <div class="content">
+                <p>Tu PIN de acceso administrador es:</p>
+                <div class="pin-container">
+                    <p class="pin-code">{pin}</p>
+                </div>
+                <p>Este código vence en <strong>10 minutos</strong> y es de un solo uso.</p>
+            </div>
+            <div class="footer">
+                <p>Toolbox Patagonia para Hoy Repuestos</p>
+            </div>
+        </div>
+    </body>
+    </html>
+    """
 
     resend_key = os.getenv("RESEND_API_KEY", "").strip()
     if resend_key:
-        from_email = os.getenv("RESEND_FROM_EMAIL", "Toolbox Patagonia <onboarding@resend.dev>").strip()
+        from_email = os.getenv("RESEND_FROM_EMAIL", "Hoy Repuestos <onboarding@resend.dev>").strip()
         r = httpx.post(
             "https://api.resend.com/emails",
             headers={"Authorization": f"Bearer {resend_key}"},
-            json={"from": from_email, "to": [destinatario], "subject": asunto, "text": cuerpo},
+            json={
+                "from": from_email,
+                "to": [destinatario],
+                "subject": asunto,
+                "text": cuerpo_texto,
+                "html": cuerpo_html
+            },
             timeout=15.0,
         )
         if r.status_code >= 400:
@@ -214,7 +290,8 @@ def _enviar_email_pin(destinatario: str, pin: str) -> None:
         msg["Subject"] = asunto
         msg["From"] = os.getenv("SMTP_FROM", smtp_user).strip()
         msg["To"] = destinatario
-        msg.set_content(cuerpo)
+        msg.set_content(cuerpo_texto)
+        msg.add_alternative(cuerpo_html, subtype='html')
 
         with smtplib.SMTP(smtp_host, smtp_port, timeout=15) as server:
             server.starttls()
