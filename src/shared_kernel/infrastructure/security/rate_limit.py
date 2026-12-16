@@ -1,4 +1,4 @@
-"""Rate limiting simple en memoria (ventana deslizante por IP).
+"""Rate limiting simple en memoria (ventana deslizante por IP y endpoint).
 
 Suficiente para frenar abuso de los endpoints públicos costosos
 (creación de cuentas, visión IA, uploads). En un deploy con varias
@@ -14,14 +14,15 @@ _VENTANA_SEG = 3600  # 1 hora
 _registros: dict[str, deque] = defaultdict(deque)
 
 
-def limitar(request: Request, maximo: int) -> None:
-    """Lanza 429 si la IP superó `maximo` llamadas en la última hora."""
+def limitar(request: Request, maximo: int, ambito: str | None = None) -> None:
+    """Lanza 429 si la IP superó `maximo` llamadas en la última hora y ámbito."""
     ip = request.client.host if request.client else "desconocida"
     if request.headers.get("x-forwarded-for"):
         ip = request.headers["x-forwarded-for"].split(",")[0].strip()
 
+    clave = f"{ip}:{ambito or request.url.path}"
     ahora = time.monotonic()
-    ventana = _registros[ip]
+    ventana = _registros[clave]
     while ventana and ahora - ventana[0] > _VENTANA_SEG:
         ventana.popleft()
     if len(ventana) >= maximo:

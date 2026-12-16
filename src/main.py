@@ -4,6 +4,8 @@ from datetime import datetime
 import os
 from dotenv import load_dotenv
 
+load_dotenv()
+
 from src.features.delegation_tokens.infrastructure.routers.delegation_router import router as delegation_router
 from src.features.vehicles.infrastructure.routers.vehicle_router import router as vehicle_router
 from src.features.parts_request.infrastructure.routers.parts_request_router import router as parts_request_router
@@ -15,13 +17,12 @@ from src.features.ml.infrastructure.routers.ml_router import router as ml_router
 from src.features.uploads.infrastructure.routers.upload_router import router as upload_router
 from src.features.mechanics.infrastructure.routers.mechanic_router import router as mechanic_router
 from src.features.stores.infrastructure.routers.store_router import router as store_router
+from src.features.stores.infrastructure.routers.inventory_router import router as inventory_router
 from src.features.cedula_extraccion.infrastructure.routers.cedula_router import router as cedula_router
 from src.features.auth_registro.infrastructure.routers.auth_router import router as auth_router
 from src.features.payments.infrastructure.routers.payment_router import router as payment_router
 from src.features.logistics.infrastructure.routers.logistics_router import router as logistics_router
 from src.features.governance.infrastructure.routers.governance_router import router as governance_router
-
-load_dotenv()
 
 app = FastAPI(
     title="Toolbox Backend API",
@@ -62,7 +63,8 @@ app.add_middleware(
     allow_origins=_origins,
     allow_credentials=True,
     allow_methods=["*"],  # Permitir todos los métodos (GET, POST, OPTIONS, etc.)
-    allow_headers=["*"],  # Permitir todos los encabezados (X-Client-Info, apikey, etc.)
+    allow_headers=["*", "X-Admin-Demo-Token"],  # El panel admin usa este encabezado para habilitar Mi Stock.
+    allow_private_network=True,
     max_age=3600,
 )
 
@@ -99,6 +101,7 @@ app.include_router(ml_router, prefix="/api/v1")
 app.include_router(upload_router, prefix="/api/v1")
 app.include_router(mechanic_router, prefix="/api/v1")
 app.include_router(store_router, prefix="/api/v1")
+app.include_router(inventory_router, prefix="/api/v1")
 app.include_router(cedula_router, prefix="/api/v1")
 app.include_router(auth_router, prefix="/api/v1")
 app.include_router(payment_router, prefix="/api/v1")

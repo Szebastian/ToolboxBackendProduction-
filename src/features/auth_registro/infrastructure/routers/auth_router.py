@@ -1,3 +1,8 @@
+import base64
+import binascii
+import hashlib
+import hmac
+import json
 import os
 import re
 import secrets
@@ -177,7 +182,34 @@ if _extra_emails:
             _ALLOWED_ADMIN_EMAILS.add(e.strip().lower())
 
 _ADMIN_PIN_TTL_SEG = 600
-_ADMIN_PINS: dict[str, tuple[str, float, int]] = {}
+_ADMIN_PINS: dict[str, list[tuple[str, float, int]]] = {}
+_ADMIN_SESSION_TTL_SEG = 8 * 60 * 60
+
+
+def _admin_session_secret() -> bytes:
+    secret = (
+        os.getenv("ADMIN_DEMO_SESSION_SECRET", "").strip()
+        or os.getenv("SUPABASE_SERVICE_ROLE_KEY", "").strip()
+    )
+    if not secret or secret in {"your-supabase-service-role-key", "placeholder-key"}:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Falta configurar ADMIN_DEMO_SESSION_SECRET o SUPABASE_SERVICE_ROLE_KEY para firmar la sesión de Administración.",
+        )
+    return secret.encode("utf-8")
+
+
+def _codificar_segmento_token(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
+
+
+def _crear_token_sesion_admin(email: str) -> str:
+    payload = _codificar_segmento_token(json.dumps({
+        "email": email,
+        "exp": int(time.time()) + _ADMIN_SESSION_TTL_SEG,
+    }, separators=(",", ":")).encode("utf-8"))
+    signature = hmac.new(_admin_session_secret(), payload.encode("ascii"), hashlib.sha256).digest()
+    return f"{payload}.{_codificar_segmento_token(signature)}"
 
 
 def _enviar_email_pin(destinatario: str, pin: str) -> None:
@@ -331,7 +363,7 @@ def _enviar_email_pin(destinatario: str, pin: str) -> None:
 @router.post("/admin-demo/solicitar-pin")
 async def solicitar_pin_admin(payload: AdminDemoSolicitarPinDTO, request: Request):
     """Genera un PIN de 6 dígitos y lo envía al correo del administrador autorizado."""
-    limitar(request, maximo=5)
+    limitar(request, maximo=5, ambito="admin-demo-solicitar-pin")
     email = payload.email.strip().lower()
 
     if email not in _ALLOWED_ADMIN_EMAILS:
@@ -341,7 +373,13 @@ async def solicitar_pin_admin(payload: AdminDemoSolicitarPinDTO, request: Reques
         )
 
     pin = f"{secrets.randbelow(900000) + 100000}"
-    _ADMIN_PINS[email] = (pin, time.time() + _ADMIN_PIN_TTL_SEG, 0)
+    ahora = time.time()
+    pins_activos = [
+        registro for registro in _ADMIN_PINS.get(email, [])
+        if registro[1] > ahora
+    ]
+    pins_activos.append((pin, ahora + _ADMIN_PIN_TTL_SEG, 0))
+    _ADMIN_PINS[email] = pins_activos
     try:
         _enviar_email_pin(email, pin)
     except HTTPException:
@@ -357,24 +395,76 @@ async def solicitar_pin_admin(payload: AdminDemoSolicitarPinDTO, request: Reques
 @router.post("/admin-demo/verificar-pin")
 async def verificar_pin_admin(payload: AdminDemoVerificarPinDTO, request: Request):
     """Valida el PIN de 6 dígitos enviado al correo del administrador."""
-    limitar(request, maximo=10)
+    limitar(request, maximo=10, ambito="admin-demo-verificar-pin")
     email = payload.email.strip().lower()
-    registro = _ADMIN_PINS.get(email)
-    if not registro:
+    ahora = time.time()
+    pins_activos = [
+        registro for registro in _ADMIN_PINS.get(email, [])
+        if registro[1] > ahora
+    ]
+    if not pins_activos:
+        _ADMIN_PINS.pop(email, None)
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Primero solicitá un PIN al correo.")
 
-    pin_real, expira, intentos = registro
-    if time.time() > expira:
-        _ADMIN_PINS.pop(email, None)
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="El PIN venció. Solicitá uno nuevo.")
-
-    if intentos >= 5:
-        _ADMIN_PINS.pop(email, None)
-        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="Demasiados intentos. Solicitá un PIN nuevo.")
-
-    if not secrets.compare_digest(payload.pin.strip(), pin_real):
-        _ADMIN_PINS[email] = (pin_real, expira, intentos + 1)
+    pin_ingresado = payload.pin.strip()
+    coincidencia = next(
+        (i for i, registro in enumerate(pins_activos) if secrets.compare_digest(pin_ingresado, registro[0])),
+        None,
+    )
+    if coincidencia is None:
+        _ADMIN_PINS[email] = [
+            (pin, expira, min(intentos + 1, 5)) for pin, expira, intentos in pins_activos
+        ]
+        if all(intentos >= 5 for _, _, intentos in _ADMIN_PINS[email]):
+            raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="Demasiados intentos. Solicitá un PIN nuevo.")
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="PIN incorrecto.")
 
-    _ADMIN_PINS.pop(email, None)
-    return {"success": True, "data": {"autorizado": True, "email": email}}
+    pin_real, expira, intentos = pins_activos[coincidencia]
+    if intentos >= 5:
+        pins_activos.pop(coincidencia)
+        if pins_activos:
+            _ADMIN_PINS[email] = pins_activos
+        else:
+            _ADMIN_PINS.pop(email, None)
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="Demasiados intentos. Solicitá un PIN nuevo.")
+
+    pins_activos.pop(coincidencia)
+    if pins_activos:
+        _ADMIN_PINS[email] = pins_activos
+    else:
+        _ADMIN_PINS.pop(email, None)
+    token = _crear_token_sesion_admin(email)
+    return {"success": True, "data": {"autorizado": True, "email": email, "admin_token": token}}
+
+
+def validar_sesion_admin_demo(token: str | None) -> str:
+    """Valida una sesión firmada emitida tras verificar el PIN del admin."""
+    if not token:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Iniciá sesión como administrador.")
+
+    try:
+        payload_segment, signature_segment = token.split(".", maxsplit=1)
+        signature = base64.urlsafe_b64decode(signature_segment + "=" * (-len(signature_segment) % 4))
+        expected_signature = hmac.new(
+            _admin_session_secret(),
+            payload_segment.encode("ascii"),
+            hashlib.sha256,
+        ).digest()
+        if not hmac.compare_digest(signature, expected_signature):
+            raise ValueError("firma inválida")
+        payload = base64.urlsafe_b64decode(payload_segment + "=" * (-len(payload_segment) % 4))
+        session = json.loads(payload)
+        email = session["email"]
+        expires_at = session["exp"]
+        if (
+            not isinstance(email, str)
+            or email not in _ALLOWED_ADMIN_EMAILS
+            or not isinstance(expires_at, int)
+            or expires_at <= time.time()
+        ):
+            raise ValueError("sesión vencida o no autorizada")
+    except (HTTPException,):
+        raise
+    except (ValueError, KeyError, TypeError, UnicodeDecodeError, json.JSONDecodeError, binascii.Error):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="La sesión de administrador venció. Volvé a ingresar.")
+    return email
