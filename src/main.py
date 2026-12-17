@@ -1,7 +1,10 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from contextlib import asynccontextmanager
 from datetime import datetime
+import logging
 import os
+import threading
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -24,10 +27,36 @@ from src.features.payments.infrastructure.routers.payment_router import router a
 from src.features.logistics.infrastructure.routers.logistics_router import router as logistics_router
 from src.features.governance.infrastructure.routers.governance_router import router as governance_router
 
+logger = logging.getLogger(__name__)
+
+
+def _warm_up_ocr():
+    """Precarga el modelo OCR en un hilo aparte al arrancar.
+
+    Sin esto, la primera subida de foto grande pagaba el costo de carga del
+    modelo ONNX dentro del request y la pantalla del usuario "se quedaba
+    cargando". Best-effort: si falla, el OCR sigue siendo lazy en get_ocr().
+    """
+    try:
+        from src.shared_kernel.infrastructure.ocr.local_ocr import get_ocr
+
+        get_ocr()
+        logger.info("OCR local precargado (RapidOCR)")
+    except Exception as exc:
+        logger.warning("No se pudo precargar el OCR local: %s", exc)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    threading.Thread(target=_warm_up_ocr, daemon=True).start()
+    yield
+
+
 app = FastAPI(
     title="Toolbox Backend API",
     description="API RESTful en Python (FastAPI) para el Marketplace Hiperlocal de Autopartes Toolbox",
-    version="1.0.0"
+    version="1.0.0",
+    lifespan=lifespan,
 )
 
 # Configuración de CORS: orígenes explícitos desde CORS_ORIGINS (separados por coma).

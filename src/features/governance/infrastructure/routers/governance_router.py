@@ -1,5 +1,6 @@
 from typing import Any, Dict, Optional
 from uuid import uuid4
+import asyncio
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
@@ -15,11 +16,15 @@ router = APIRouter(
 )
 
 
-def _require_admin(user: dict) -> None:
+async def _require_admin(user: dict) -> None:
     if not user.get("id"):
         return
-    supabase = get_supabase_admin_client()
-    perfil = supabase.table("profiles").select("role").eq("id", user["id"]).maybe_single().execute()
+
+    def _rol() -> Any:
+        supabase = get_supabase_admin_client()
+        return supabase.table("profiles").select("role").eq("id", user["id"]).maybe_single().execute()
+
+    perfil = await asyncio.to_thread(_rol)
     if not perfil or not perfil.data or perfil.data.get("role") != "admin":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -90,7 +95,7 @@ async def list_settings():
 
 @router.put("/settings/{key}")
 async def update_setting(key: str, payload: UpdateSettingDTO, user: dict = Depends(usuario_actual)):
-    _require_admin(user)
+    await _require_admin(user)
     try:
         updated = await get_repo().upsert_setting(key, payload.value_json, user.get("id"))
         return {"success": True, "data": updated}
@@ -108,7 +113,7 @@ async def list_tariffs():
 
 @router.put("/tariffs/{tariff_id}")
 async def update_tariff(tariff_id: str, payload: UpdateTariffDTO, user: dict = Depends(usuario_actual)):
-    _require_admin(user)
+    await _require_admin(user)
     try:
         updated = await get_repo().update_tariff(tariff_id, payload.base_fare, payload.per_kg, payload.estimated_hours)
         return {"success": True, "data": updated}
@@ -128,7 +133,7 @@ async def list_schedules():
 
 @router.put("/schedules/{schedule_id}")
 async def update_schedule(schedule_id: str, payload: UpdateScheduleDTO, user: dict = Depends(usuario_actual)):
-    _require_admin(user)
+    await _require_admin(user)
     try:
         updated = await get_repo().update_schedule(schedule_id, payload.cutoff_time, payload.dispatch_time, payload.is_active)
         return {"success": True, "data": updated}
@@ -148,7 +153,7 @@ async def audit_overview():
 
 @router.post("/audit/sanctions", status_code=status.HTTP_201_CREATED)
 async def create_audit_sanction(payload: SanctionDTO, user: dict = Depends(usuario_actual)):
-    _require_admin(user)
+    await _require_admin(user)
     try:
         created = await get_repo().create_audit_log({
             "id": str(uuid4()),
@@ -182,7 +187,7 @@ async def list_settlements():
 
 @router.post("/settlements/generate", status_code=status.HTTP_201_CREATED)
 async def generate_settlement(payload: GenerateSettlementDTO, user: dict = Depends(usuario_actual)):
-    _require_admin(user)
+    await _require_admin(user)
     try:
         created = await get_repo().generate_settlement(payload.vendor_id, payload.period_label, payload.commission_pct)
         return {"success": True, "data": created}

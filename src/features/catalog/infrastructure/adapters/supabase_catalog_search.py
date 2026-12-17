@@ -3,6 +3,7 @@ import re
 from supabase import Client
 from typing import List
 from src.features.catalog.domain.ports.catalog_search_port import ICatalogSearch
+import asyncio
 
 _WS = re.compile(r"\s+")
 
@@ -28,9 +29,9 @@ class SupabaseCatalogSearch(ICatalogSearch):
 
         # 1) catalog_parts: coincidencia directa en part_name o part_number
         try:
-            parts = self.supabase.table("catalog_parts").select(
+            parts = await asyncio.to_thread(self.supabase.table("catalog_parts").select(
                 "id, part_name, part_number, default_photo_url, last_quoted_price, currency, times_quoted"
-            ).or_(f"part_name.ilike.{term},part_number.ilike.{term}").order("times_quoted", desc=True).limit(limit).execute()
+            ).or_(f"part_name.ilike.{term},part_number.ilike.{term}").order("times_quoted", desc=True).limit(limit).execute)
             
             for row in (parts.data or []):
                 part_id = row["id"]
@@ -53,9 +54,9 @@ class SupabaseCatalogSearch(ICatalogSearch):
             try:
                 for token in tokens:
                     t_term = f"%{token}%"
-                    sub_parts = self.supabase.table("catalog_parts").select(
+                    sub_parts = await asyncio.to_thread(self.supabase.table("catalog_parts").select(
                         "id, part_name, part_number, default_photo_url, last_quoted_price, currency, times_quoted"
-                    ).ilike("part_name", t_term).order("times_quoted", desc=True).limit(limit - len(results)).execute()
+                    ).ilike("part_name", t_term).order("times_quoted", desc=True).limit(limit - len(results)).execute)
                     
                     for row in (sub_parts.data or []):
                         part_id = row["id"]
@@ -79,9 +80,9 @@ class SupabaseCatalogSearch(ICatalogSearch):
 
         # 2) oem_part_numbers: coincidencia exacta o por código OEM
         try:
-            oem_rows = self.supabase.table("oem_part_numbers").select(
+            oem_rows = await asyncio.to_thread(self.supabase.table("oem_part_numbers").select(
                 "oem_number, brand, catalog_part_id, vehicle_context"
-            ).ilike("oem_number", term).limit(limit).execute()
+            ).ilike("oem_number", term).limit(limit).execute)
 
             for row in (oem_rows.data or []):
                 clave = f"oem-{row['oem_number']}-{row.get('brand')}"

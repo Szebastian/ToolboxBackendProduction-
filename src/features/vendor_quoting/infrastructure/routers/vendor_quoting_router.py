@@ -15,6 +15,7 @@ from src.features.vendor_quoting.infrastructure.adapters.supabase_vendor_quote_r
 from src.shared_kernel.domain.anti_bypass import assert_clean_text
 from src.shared_kernel.infrastructure.database.supabase_client import get_supabase_admin_client
 from src.shared_kernel.infrastructure.security.auth_dependency import usuario_actual
+import asyncio
 
 router = APIRouter(
     dependencies=[Depends(usuario_actual)], prefix="/quotes", tags=["Vendor Quotes"]
@@ -118,10 +119,9 @@ async def _nombres_de_pieza(quotes) -> dict:
     try:
         supabase = get_supabase_admin_client()
         res = (
-            supabase.table("parts_request_items")
+            await asyncio.to_thread(supabase.table("parts_request_items")
             .select("parts_request_id, part_name")
-            .in_("parts_request_id", ids)
-            .execute()
+            .in_("parts_request_id", ids).execute)
         )
         nombres: dict = {}
         for row in res.data or []:

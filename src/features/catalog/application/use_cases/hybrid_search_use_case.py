@@ -9,6 +9,7 @@ from src.features.catalog.application.dtos.catalog_dtos import (
     SearchQuery, SearchResultItem, SearchResponse,
 )
 from src.features.catalog.application.dtos.spec_mapper import to_public_dict
+import asyncio
 
 
 class HybridSearchUseCase:
@@ -96,12 +97,12 @@ class HybridSearchUseCase:
             oems = await self.ml.extract_oem_numbers(ml_items)
             if self.cache is not None and oems:
                 for oem in oems:
-                    self.cache.table("oem_part_numbers").upsert({
+                    await asyncio.to_thread(self.cache.table("oem_part_numbers").upsert({
                         "oem_number": oem,
                         "brand": ctx.get("brand") or "unknown",
                         "source": "mercado_libre",
                         "vehicle_context": ctx,
-                    }, on_conflict="oem_number,brand").execute()
+                    }, on_conflict="oem_number,brand").execute)
         except Exception:
             pass  # la persistencia OEM nunca rompe la búsqueda
 

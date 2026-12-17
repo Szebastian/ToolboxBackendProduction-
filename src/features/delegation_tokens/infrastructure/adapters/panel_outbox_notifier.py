@@ -3,6 +3,7 @@ from typing import Optional
 from supabase import Client
 
 from ...domain.ports.messaging_notifier_port import IMessagingNotifier
+import asyncio
 
 
 class PanelOutboxNotifier(IMessagingNotifier):
@@ -24,7 +25,7 @@ class PanelOutboxNotifier(IMessagingNotifier):
         expires_at: str,
     ) -> None:
         try:
-            self.supabase.table("event_outbox").insert({
+            await asyncio.to_thread(self.supabase.table("event_outbox").insert({
                 "topic": "delegation.link_created",
                 "payload": {
                     "channel": "panel",
@@ -36,7 +37,7 @@ class PanelOutboxNotifier(IMessagingNotifier):
                     "createdAt": datetime.now(timezone.utc).isoformat(),
                 },
                 "idempotency_key": f"delegation:{token_id}",
-            }).execute()
+            }).execute)
         except Exception as exc:
             # El outbox es best-effort: la delegación ya quedó creada y el
             # enlace se devuelve igual en la respuesta del panel.

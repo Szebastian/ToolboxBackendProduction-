@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from supabase import Client
 from typing import Optional
 from src.features.catalog.domain.vehicle_spec import VehicleSpec
+import asyncio
 
 
 class VehicleCacheAdapter:
@@ -10,8 +11,8 @@ class VehicleCacheAdapter:
         self.supabase = supabase
 
     async def find_by_vin(self, vin: str) -> Optional[dict]:
-        res = self.supabase.table("vehicle_cache").select("*") \
-            .eq("vin", vin).maybe_single().execute()
+        res = await asyncio.to_thread(self.supabase.table("vehicle_cache").select("*") \
+            .eq("vin", vin).maybe_single().execute)
         return res.data if res and res.data else None
 
     async def save(self, spec: VehicleSpec, raw: Optional[dict] = None) -> None:
@@ -31,7 +32,7 @@ class VehicleCacheAdapter:
         }
         if existing:
             payload["search_count"] = (existing.get("search_count") or 0) + 1
-            self.supabase.table("vehicle_cache").update(payload).eq("vin", vin).execute()
+            await asyncio.to_thread(self.supabase.table("vehicle_cache").update(payload).eq("vin", vin).execute)
         else:
             payload["search_count"] = 1
-            self.supabase.table("vehicle_cache").insert(payload).execute()
+            await asyncio.to_thread(self.supabase.table("vehicle_cache").insert(payload).execute)

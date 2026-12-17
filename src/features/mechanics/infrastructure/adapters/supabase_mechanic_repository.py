@@ -4,6 +4,7 @@ from uuid import uuid4
 
 from src.features.mechanics.domain.mechanic import Mechanic
 from src.features.mechanics.domain.ports.mechanic_repository_port import IMechanicRepository
+import asyncio
 
 
 class SupabaseMechanicRepository(IMechanicRepository):
@@ -14,12 +15,11 @@ class SupabaseMechanicRepository(IMechanicRepository):
 
     async def list_enabled(self, limit: int = 50) -> list[Mechanic]:
         response = (
-            self.supabase.table("profiles")
+            await asyncio.to_thread(self.supabase.table("profiles")
             .select("id, full_name, business_name, phone, city")
             .eq("role", "mechanic")
             .order("full_name")
-            .limit(limit)
-            .execute()
+            .limit(limit).execute)
         )
         return [
             Mechanic(
@@ -64,10 +64,10 @@ class SupabaseMechanicRepository(IMechanicRepository):
         if city:
             profile_row["city"] = city
         try:
-            self.supabase.table("profiles").upsert(profile_row).execute()
+            await asyncio.to_thread(self.supabase.table("profiles").upsert(profile_row).execute)
         except Exception:
             profile_row.pop("city", None)
-            self.supabase.table("profiles").upsert(profile_row).execute()
+            await asyncio.to_thread(self.supabase.table("profiles").upsert(profile_row).execute)
         return profile_row
 
     async def grant_authorization(
@@ -85,7 +85,7 @@ class SupabaseMechanicRepository(IMechanicRepository):
             "status": "active",
             "expires_at": expires_at,
         }
-        res = self.supabase.table("mechanic_authorizations").insert(row).execute()
+        res = await asyncio.to_thread(self.supabase.table("mechanic_authorizations").insert(row).execute)
         if not res or not res.data:
             raise Exception("No se pudo registrar el permiso temporal del mecánico.")
         return res.data[0]
@@ -99,7 +99,7 @@ class SupabaseMechanicRepository(IMechanicRepository):
         )
         if owner_id:
             query = query.eq("owner_id", owner_id)
-        res = query.execute()
+        res = await asyncio.to_thread(query.execute)
         if not res or not res.data:
             raise ValueError("Permiso no encontrado o sin autorización para revocarlo.")
         return res.data[0]
@@ -117,7 +117,7 @@ class SupabaseMechanicRepository(IMechanicRepository):
             query = query.eq("mechanic_id", mechanic_id)
         if vehicle_id:
             query = query.eq("vehicle_id", vehicle_id)
-        res = query.execute()
+        res = await asyncio.to_thread(query.execute)
         return res.data or []
 
     async def create_temporary_client_vehicle(self, payload: dict) -> dict:
@@ -143,7 +143,7 @@ class SupabaseMechanicRepository(IMechanicRepository):
             "is_temporary": True,
             "created_by_mechanic_id": payload["mechanic_id"],
         }
-        self.supabase.table("profiles").upsert(profile_row).execute()
+        await asyncio.to_thread(self.supabase.table("profiles").upsert(profile_row).execute)
 
         vehicle_row = {
             "id": str(uuid4()),
@@ -156,7 +156,7 @@ class SupabaseMechanicRepository(IMechanicRepository):
             "engine_details": payload.get("engine_details"),
             "green_card_url": payload.get("green_card_url"),
         }
-        v_res = self.supabase.table("vehicles").insert(vehicle_row).execute()
+        v_res = await asyncio.to_thread(self.supabase.table("vehicles").insert(vehicle_row).execute)
         if not v_res or not v_res.data:
             raise Exception("No se pudo registrar el vehículo temporal.")
 

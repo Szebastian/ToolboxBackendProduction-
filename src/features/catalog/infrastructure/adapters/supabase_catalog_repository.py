@@ -3,6 +3,7 @@ from typing import List, Optional
 from datetime import datetime, timezone
 from src.features.catalog.domain.catalog_part import CatalogPart
 from src.features.catalog.domain.ports.catalog_repository_port import ICatalogRepository
+import asyncio
 
 
 def _normalize(name: str) -> str:
@@ -17,15 +18,15 @@ class SupabaseCatalogRepository(ICatalogRepository):
                                 price: float, currency: str, vendor_id: str,
                                 quote_id: str) -> None:
         # Nombre del repuesto = primer ítem de la solicitud cotizada
-        items = self.supabase.table("parts_request_items").select("part_name, part_number") \
-            .eq("parts_request_id", parts_request_id).limit(1).execute()
+        items = await asyncio.to_thread(self.supabase.table("parts_request_items").select("part_name, part_number") \
+            .eq("parts_request_id", parts_request_id).limit(1).execute)
         if not items.data:
             return
         part_name = _normalize(items.data[0]["part_name"])
         part_number = items.data[0].get("part_number")
 
-        existing = self.supabase.table("catalog_parts").select("id, times_quoted, part_number") \
-            .eq("part_name", part_name).maybe_single().execute()
+        existing = await asyncio.to_thread(self.supabase.table("catalog_parts").select("id, times_quoted, part_number") \
+            .eq("part_name", part_name).maybe_single().execute)
 
         now = datetime.now(timezone.utc).isoformat()
         if existing and existing.data:
@@ -41,9 +42,9 @@ class SupabaseCatalogRepository(ICatalogRepository):
             # Completa el número de parte si aún no lo tiene
             if part_number and not existing.data.get("part_number"):
                 update["part_number"] = part_number
-            self.supabase.table("catalog_parts").update(update).eq("id", part_id).execute()
+            await asyncio.to_thread(self.supabase.table("catalog_parts").update(update).eq("id", part_id).execute)
         else:
-            inserted = self.supabase.table("catalog_parts").insert({
+            inserted = await asyncio.to_thread(self.supabase.table("catalog_parts").insert({
                 "part_name": part_name,
                 "part_number": part_number,
                 "default_photo_url": photo_url,
@@ -52,25 +53,25 @@ class SupabaseCatalogRepository(ICatalogRepository):
                 "times_quoted": 1,
                 "created_at": now,
                 "updated_at": now,
-            }).execute()
+            }).execute)
             if not inserted.data:
                 raise Exception("Error Supabase Catalog: no se pudo crear la entrada")
             part_id = inserted.data[0]["id"]
 
         # Historial de fotos (todas las fotos que los vendedores subieron)
-        self.supabase.table("catalog_part_photos").insert({
+        await asyncio.to_thread(self.supabase.table("catalog_part_photos").insert({
             "catalog_part_id": part_id,
             "vendor_id": vendor_id,
             "vendor_quote_id": quote_id,
             "photo_url": photo_url,
             "quoted_price": price,
-        }).execute()
+        }).execute)
 
     async def search(self, query: str = "", limit: int = 50) -> List[CatalogPart]:
         q = self.supabase.table("catalog_parts").select("*").order("times_quoted", desc=True).limit(limit)
         if query.strip():
             q = q.ilike("part_name", f"%{_normalize(query)}%")
-        res = q.execute()
+        res = await asyncio.to_thread(q.execute)
         if not res or not res.data:
             return []
         return [self._map(r) for r in res.data]

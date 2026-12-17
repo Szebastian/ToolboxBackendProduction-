@@ -11,6 +11,7 @@ políticas de ML (403), por lo que la integración se limita al propio vendedor.
 Cache: clave = sha256(query + contexto vehicular) en tabla ml_query_cache,
 TTL configurable (default 3 días). Si la caché responde, no tocamos la red.
 """
+import asyncio
 import hashlib
 import json
 import os
@@ -185,7 +186,7 @@ class MLProductsAdapter(IMercadoLibreClient):
         if not q:
             return []
         cache_key = self._cache_key(q, vehicle_context or {})
-        cached = self._read_cache(cache_key)
+        cached = await asyncio.to_thread(self._read_cache, cache_key)
         if cached is not None:
             return cached
         token = await self._get_token()
@@ -235,7 +236,7 @@ class MLProductsAdapter(IMercadoLibreClient):
         except Exception:
             return []
 
-        self._write_cache(cache_key, q, vehicle_context or {}, items)
+        await asyncio.to_thread(self._write_cache, cache_key, q, vehicle_context or {}, items)
         return items[:limit]
 
     async def extract_oem_numbers(self, items: List[dict]) -> List[str]:

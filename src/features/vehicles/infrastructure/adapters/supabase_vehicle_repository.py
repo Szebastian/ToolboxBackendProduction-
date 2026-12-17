@@ -2,6 +2,7 @@ from supabase import Client
 from typing import List, Optional
 from src.features.vehicles.domain.vehicle import Vehicle
 from src.features.vehicles.domain.ports.vehicle_repository_port import IVehicleRepository
+import asyncio
 
 class SupabaseVehicleRepository(IVehicleRepository):
     def __init__(self, supabase: Client):
@@ -19,12 +20,12 @@ class SupabaseVehicleRepository(IVehicleRepository):
             "engine_details": vehicle.engine_details,
             "green_card_url": vehicle.green_card_url
         }
-        res = self.supabase.table("vehicles").insert(payload).execute()
+        res = await asyncio.to_thread(self.supabase.table("vehicles").insert(payload).execute)
         if not res.data and hasattr(res, 'error') and res.error:
             raise Exception(f"Error Supabase Vehicles: {res.error}")
 
     async def find_by_owner_id(self, owner_id: str) -> List[Vehicle]:
-        res = self.supabase.table("vehicles").select("*").eq("owner_id", owner_id).order("created_at", desc=True).execute()
+        res = await asyncio.to_thread(self.supabase.table("vehicles").select("*").eq("owner_id", owner_id).order("created_at", desc=True).execute)
         if not res or not res.data:
             return []
         return [
@@ -43,7 +44,7 @@ class SupabaseVehicleRepository(IVehicleRepository):
         ]
 
     async def find_by_id(self, vehicle_id: str) -> Optional[Vehicle]:
-        res = self.supabase.table("vehicles").select("*").eq("id", vehicle_id).maybe_single().execute()
+        res = await asyncio.to_thread(self.supabase.table("vehicles").select("*").eq("id", vehicle_id).maybe_single().execute)
         if not res or not res.data:
             return None
         v = res.data

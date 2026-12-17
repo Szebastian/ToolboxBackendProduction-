@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from uuid import uuid4
 from src.features.orders.domain.order import Order
 from src.features.orders.domain.ports.order_repository_port import IOrderRepository
+import asyncio
 
 
 class SupabaseOrderRepository(IOrderRepository):
@@ -11,7 +12,7 @@ class SupabaseOrderRepository(IOrderRepository):
         self.supabase = supabase
 
     async def find_quote_by_id(self, quote_id: str) -> Optional[Dict]:
-        res = self.supabase.table("vendor_quotes").select("*").eq("id", quote_id).maybe_single().execute()
+        res = await asyncio.to_thread(self.supabase.table("vendor_quotes").select("*").eq("id", quote_id).maybe_single().execute)
         if not res or not res.data:
             return None
         return res.data
@@ -31,12 +32,12 @@ class SupabaseOrderRepository(IOrderRepository):
             "status": "pending_payment",
             "created_at": now,
         }
-        res = self.supabase.table("orders").insert(payload).execute()
+        res = await asyncio.to_thread(self.supabase.table("orders").insert(payload).execute)
         if not res.data:
             raise Exception(f"Error Supabase Orders: no se pudo crear la orden")
 
         # order_items: espejo de los ítems de la solicitud (precio por ítem sin definir)
-        items_res = self.supabase.table("parts_request_items").select("*").eq("parts_request_id", request_id).execute()
+        items_res = await asyncio.to_thread(self.supabase.table("parts_request_items").select("*").eq("parts_request_id", request_id).execute)
         if items_res.data:
             rows = [
                 {
@@ -48,14 +49,14 @@ class SupabaseOrderRepository(IOrderRepository):
                 }
                 for it in items_res.data
             ]
-            self.supabase.table("order_items").insert(rows).execute()
+            await asyncio.to_thread(self.supabase.table("order_items").insert(rows).execute)
 
         # Acepta la cotización elegida y rechaza las demás del mismo pedido
-        self.supabase.table("vendor_quotes").update({"status": "ACCEPTED"}).eq("id", quote["id"]).execute()
-        others = self.supabase.table("vendor_quotes").select("id").eq("parts_request_id", request_id).eq("status", "SUBMITTED").execute()
+        await asyncio.to_thread(self.supabase.table("vendor_quotes").update({"status": "ACCEPTED"}).eq("id", quote["id"]).execute)
+        others = await asyncio.to_thread(self.supabase.table("vendor_quotes").select("id").eq("parts_request_id", request_id).eq("status", "SUBMITTED").execute)
         for other in (others.data or []):
             if other["id"] != quote["id"]:
-                self.supabase.table("vendor_quotes").update({"status": "REJECTED"}).eq("id", other["id"]).execute()
+                await asyncio.to_thread(self.supabase.table("vendor_quotes").update({"status": "REJECTED"}).eq("id", other["id"]).execute)
 
         return Order(
             id=order_id,
@@ -68,22 +69,22 @@ class SupabaseOrderRepository(IOrderRepository):
         )
 
     async def accept_quote(self, quote_id: str) -> None:
-        self.supabase.table("vendor_quotes").update({"status": "ACCEPTED"}).eq("id", quote_id).execute()
+        await asyncio.to_thread(self.supabase.table("vendor_quotes").update({"status": "ACCEPTED"}).eq("id", quote_id).execute)
 
     async def reject_other_quotes(self, request_id: str, accepted_quote_id: str) -> None:
-        others = self.supabase.table("vendor_quotes").select("id").eq("parts_request_id", request_id).eq("status", "SUBMITTED").execute()
+        others = await asyncio.to_thread(self.supabase.table("vendor_quotes").select("id").eq("parts_request_id", request_id).eq("status", "SUBMITTED").execute)
         for other in (others.data or []):
             if other["id"] != accepted_quote_id:
-                self.supabase.table("vendor_quotes").update({"status": "REJECTED"}).eq("id", other["id"]).execute()
+                await asyncio.to_thread(self.supabase.table("vendor_quotes").update({"status": "REJECTED"}).eq("id", other["id"]).execute)
 
     async def find_by_id(self, order_id: str) -> Optional[Order]:
-        res = self.supabase.table("orders").select("*").eq("id", order_id).maybe_single().execute()
+        res = await asyncio.to_thread(self.supabase.table("orders").select("*").eq("id", order_id).maybe_single().execute)
         if not res or not res.data:
             return None
         return self._map(res.data)
 
     async def find_by_buyer(self, buyer_id: str) -> List[Order]:
-        res = self.supabase.table("orders").select("*").eq("buyer_id", buyer_id).order("created_at", desc=True).execute()
+        res = await asyncio.to_thread(self.supabase.table("orders").select("*").eq("buyer_id", buyer_id).order("created_at", desc=True).execute)
         if not res or not res.data:
             return []
         orders = [self._map(o) for o in res.data]
@@ -97,11 +98,10 @@ class SupabaseOrderRepository(IOrderRepository):
             return
         try:
             res = (
-                self.supabase.table("payment_proofs")
+                await asyncio.to_thread(self.supabase.table("payment_proofs")
                 .select("order_id, status, rejection_reason, proof_url, created_at")
                 .in_("order_id", ids)
-                .order("created_at", desc=True)
-                .execute()
+                .order("created_at", desc=True).execute)
             )
         except Exception:
             # La migración 04_payment_circuit.sql puede no estar aplicada todavía:
@@ -126,7 +126,7 @@ class SupabaseOrderRepository(IOrderRepository):
             "paid_by_user_id": order.paid_by_user_id,
             "paid_at": order.paid_at.isoformat() if order.paid_at else None,
         }
-        res = self.supabase.table("orders").update(payload).eq("id", order.id).execute()
+        res = await asyncio.to_thread(self.supabase.table("orders").update(payload).eq("id", order.id).execute)
         if not res.data:
             raise Exception(f"Error Supabase Orders: no se pudo actualizar la orden {order.id}")
 

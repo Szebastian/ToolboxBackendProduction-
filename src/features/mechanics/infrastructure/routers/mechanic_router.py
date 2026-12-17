@@ -9,6 +9,7 @@ from src.features.mechanics.infrastructure.adapters.supabase_mechanic_repository
 )
 from src.shared_kernel.infrastructure.database.supabase_client import get_supabase_admin_client
 from src.shared_kernel.infrastructure.security.auth_dependency import usuario_actual
+import asyncio
 
 router = APIRouter(
     dependencies=[Depends(usuario_actual)], prefix="/mechanics", tags=["Mechanics"]
@@ -75,7 +76,7 @@ async def create_mechanic(payload: CreateMechanicDTO, user: dict = Depends(usuar
     """Alta directa de mecánico habilitado por Administración (feature #49)."""
     if user.get("id"):
         supabase = get_supabase_admin_client()
-        perfil = supabase.table("profiles").select("role").eq("id", user["id"]).maybe_single().execute()
+        perfil = await asyncio.to_thread(supabase.table("profiles").select("role").eq("id", user["id"]).maybe_single().execute)
         if not perfil or not perfil.data or perfil.data.get("role") != "admin":
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,

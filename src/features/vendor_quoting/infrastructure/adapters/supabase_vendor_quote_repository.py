@@ -6,6 +6,7 @@ from supabase import Client
 
 from src.features.vendor_quoting.domain.ports.vendor_quote_repository_port import IVendorQuoteRepository
 from src.features.vendor_quoting.domain.quote import VendorQuote
+import asyncio
 
 # Proyección pública: marca, precio y ciudad. Nunca vendor_id, teléfono,
 # nombre comercial ni dirección del local.
@@ -73,7 +74,7 @@ class SupabaseVendorQuoteRepository(IVendorQuoteRepository):
             "package_size": quote.package_size,
             "oversized_surcharge": quote.oversized_surcharge,
         }
-        res = self._insert_quote(payload)
+        res = await asyncio.to_thread(self._insert_quote, payload)
         if not res.data and hasattr(res, "error") and res.error:
             raise Exception(f"Error Supabase Vendor Quotes: {res.error}")
 
@@ -91,19 +92,17 @@ class SupabaseVendorQuoteRepository(IVendorQuoteRepository):
         """Listado que ve el comprador: solo la vista pública y anónima."""
         try:
             res = (
-                self.supabase.table("buyer_visible_quotes")
+                await asyncio.to_thread(self.supabase.table("buyer_visible_quotes")
                 .select(_PUBLIC_COLUMNS)
                 .eq("parts_request_id", request_id)
-                .order("created_at", desc=True)
-                .execute()
+                .order("created_at", desc=True).execute)
             )
         except Exception:
             res = (
-                self.supabase.table("vendor_quotes")
+                await asyncio.to_thread(self.supabase.table("vendor_quotes")
                 .select(_FALLBACK_PUBLIC_COLUMNS + ", vendor_id")
                 .eq("parts_request_id", request_id)
-                .order("created_at", desc=True)
-                .execute()
+                .order("created_at", desc=True).execute)
             )
             if not res or not res.data:
                 return []
@@ -111,7 +110,7 @@ class SupabaseVendorQuoteRepository(IVendorQuoteRepository):
             # aprobados. `vendor_id` se usa sólo acá y se descarta enseguida:
             # nunca llega a la respuesta del comprador.
             rows = res.data
-            city_by_vendor = self._cities_by_vendor({r.get("vendor_id") for r in rows if r.get("vendor_id")})
+            city_by_vendor = await asyncio.to_thread(self._cities_by_vendor, {r.get("vendor_id") for r in rows if r.get("vendor_id")})
             for row in rows:
                 row["branch_city"] = city_by_vendor.get(row.get("vendor_id"))
                 row.pop("vendor_id", None)
@@ -125,34 +124,31 @@ class SupabaseVendorQuoteRepository(IVendorQuoteRepository):
         sola consulta. La usa el panel del comprador para refrescarse sin
         hacer una llamada por cada pedido."""
         req = (
-            self.supabase.table("parts_requests")
+            await asyncio.to_thread(self.supabase.table("parts_requests")
             .select("id")
-            .eq("customer_id", customer_id)
-            .execute()
+            .eq("customer_id", customer_id).execute)
         )
         request_ids = [r["id"] for r in (req.data or [])]
         if not request_ids:
             return []
         try:
             res = (
-                self.supabase.table("buyer_visible_quotes")
+                await asyncio.to_thread(self.supabase.table("buyer_visible_quotes")
                 .select(_PUBLIC_COLUMNS)
                 .in_("parts_request_id", request_ids)
-                .order("created_at", desc=True)
-                .execute()
+                .order("created_at", desc=True).execute)
             )
         except Exception:
             res = (
-                self.supabase.table("vendor_quotes")
+                await asyncio.to_thread(self.supabase.table("vendor_quotes")
                 .select(_FALLBACK_PUBLIC_COLUMNS + ", vendor_id")
                 .in_("parts_request_id", request_ids)
-                .order("created_at", desc=True)
-                .execute()
+                .order("created_at", desc=True).execute)
             )
             if not res or not res.data:
                 return []
             rows = res.data
-            city_by_vendor = self._cities_by_vendor({r.get("vendor_id") for r in rows if r.get("vendor_id")})
+            city_by_vendor = await asyncio.to_thread(self._cities_by_vendor, {r.get("vendor_id") for r in rows if r.get("vendor_id")})
             for row in rows:
                 row["branch_city"] = city_by_vendor.get(row.get("vendor_id"))
                 row.pop("vendor_id", None)
@@ -183,19 +179,17 @@ class SupabaseVendorQuoteRepository(IVendorQuoteRepository):
     async def find_by_vendor_id(self, vendor_id: str) -> List[VendorQuote]:
         try:
             res = (
-                self.supabase.table("vendor_quotes")
+                await asyncio.to_thread(self.supabase.table("vendor_quotes")
                 .select(_PRIVATE_COLUMNS)
                 .eq("vendor_id", vendor_id)
-                .order("created_at", desc=True)
-                .execute()
+                .order("created_at", desc=True).execute)
             )
         except Exception:
             res = (
-                self.supabase.table("vendor_quotes")
+                await asyncio.to_thread(self.supabase.table("vendor_quotes")
                 .select(_FALLBACK_PUBLIC_COLUMNS + ", vendor_id")
                 .eq("vendor_id", vendor_id)
-                .order("created_at", desc=True)
-                .execute()
+                .order("created_at", desc=True).execute)
             )
         if not res or not res.data:
             return []
@@ -203,11 +197,10 @@ class SupabaseVendorQuoteRepository(IVendorQuoteRepository):
 
     async def update_quote(self, quote_id: str, updates: dict) -> dict:
         res = (
-            self.supabase.table("vendor_quotes")
+            await asyncio.to_thread(self.supabase.table("vendor_quotes")
             .update(updates)
             .eq("id", quote_id)
-            .eq("status", "SUBMITTED")
-            .execute()
+            .eq("status", "SUBMITTED").execute)
         )
         if not res or not res.data:
             raise ValueError("Cotización no encontrada o ya fue aceptada/cerrada.")
@@ -216,22 +209,21 @@ class SupabaseVendorQuoteRepository(IVendorQuoteRepository):
     async def confirm_preparation(self, quote_id: str) -> dict:
         now = datetime.now(timezone.utc).isoformat()
         res = (
-            self.supabase.table("vendor_quotes")
+            await asyncio.to_thread(self.supabase.table("vendor_quotes")
             .update({"prep_confirmed_at": now})
-            .eq("id", quote_id)
-            .execute()
+            .eq("id", quote_id).execute)
         )
         if not res or not res.data:
             raise ValueError("Cotización no encontrada.")
         try:
-            self.supabase.table("event_outbox").insert({
+            await asyncio.to_thread(self.supabase.table("event_outbox").insert({
                 "id": str(uuid4()),
                 "topic": "quote.prep_confirmed",
                 "payload": {"quoteId": quote_id, "confirmedAt": now},
                 "idempotency_key": f"prep:{quote_id}",
                 "status": "pending",
                 "available_at": now,
-            }).execute()
+            }).execute)
         except Exception:
             pass
         return res.data[0]
@@ -239,22 +231,21 @@ class SupabaseVendorQuoteRepository(IVendorQuoteRepository):
     async def report_stock_issue(self, quote_id: str, notes: str) -> dict:
         now = datetime.now(timezone.utc).isoformat()
         res = (
-            self.supabase.table("vendor_quotes")
+            await asyncio.to_thread(self.supabase.table("vendor_quotes")
             .update({"stock_issue_reported_at": now, "notes": notes})
-            .eq("id", quote_id)
-            .execute()
+            .eq("id", quote_id).execute)
         )
         if not res or not res.data:
             raise ValueError("Cotización no encontrada.")
         try:
-            self.supabase.table("event_outbox").insert({
+            await asyncio.to_thread(self.supabase.table("event_outbox").insert({
                 "id": str(uuid4()),
                 "topic": "quote.stock_break",
                 "payload": {"quoteId": quote_id, "reportedAt": now, "notes": notes},
                 "idempotency_key": f"stockbreak:{quote_id}",
                 "status": "pending",
                 "available_at": now,
-            }).execute()
+            }).execute)
         except Exception:
             pass
         return res.data[0]

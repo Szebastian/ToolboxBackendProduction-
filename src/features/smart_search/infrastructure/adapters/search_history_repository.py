@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 from typing import Any
+import asyncio
 
 
 class SearchHistoryRepository:
@@ -23,7 +24,7 @@ class SearchHistoryRepository:
         if not self.enabled or self.supabase is None:
             return
         try:
-            self.supabase.table("search_history").insert({
+            await asyncio.to_thread(self.supabase.table("search_history").insert({
                 "query_original": payload.get("query"),
                 "query_normalizada": payload.get("normalized"),
                 "user_type": payload.get("user_type", "buyer"),
@@ -31,16 +32,16 @@ class SearchHistoryRepository:
                 "vehicle_id": payload.get("vehicle_id"),
                 "result_count": payload.get("total", 0),
                 "confidence_state": payload.get("state"),
-            }).execute()
+            }).execute)
         except Exception:
             pass
         try:
-            self.supabase.table("search_analysis").insert({
+            await asyncio.to_thread(self.supabase.table("search_analysis").insert({
                 "query_normalizada": payload.get("normalized"),
                 "analysis": payload.get("analysis", {}),
                 "confidence": payload.get("confidence", {}),
                 "ai_used": bool(payload.get("ai_used")),
-            }).execute()
+            }).execute)
         except Exception:
             pass
 

@@ -4,6 +4,7 @@ from typing import Optional
 from uuid import uuid4
 
 from supabase import Client
+import asyncio
 
 
 class SupabaseLogisticsRepository:
@@ -12,14 +13,13 @@ class SupabaseLogisticsRepository:
 
     async def find_tariff(self, origin: str, destination: str) -> Optional[dict]:
         res = (
-            self.supabase.table("intercity_tariffs")
+            await asyncio.to_thread(self.supabase.table("intercity_tariffs")
             .select("*")
             .eq("origin_city", origin)
             .eq("destination_city", destination)
             .eq("is_active", True)
             .order("effective_from", desc=True)
-            .limit(1)
-            .execute()
+            .limit(1).execute)
         )
         if not res or not res.data:
             return None
@@ -27,13 +27,12 @@ class SupabaseLogisticsRepository:
 
     async def find_batch(self, city: str, dispatch_date: str, window: str) -> Optional[dict]:
         res = (
-            self.supabase.table("dispatch_batches")
+            await asyncio.to_thread(self.supabase.table("dispatch_batches")
             .select("*")
             .eq("city", city)
             .eq("dispatch_date", dispatch_date)
             .eq("dispatch_window", window)
-            .maybe_single()
-            .execute()
+            .maybe_single().execute)
         )
         if not res or not res.data:
             return None
@@ -49,7 +48,7 @@ class SupabaseLogisticsRepository:
             "capacity": capacity,
             "status": "open",
         }
-        res = self.supabase.table("dispatch_batches").insert(payload).execute()
+        res = await asyncio.to_thread(self.supabase.table("dispatch_batches").insert(payload).execute)
         if not res or not res.data:
             raise Exception("No se pudo crear la tanda de despacho.")
         return res.data[0]
@@ -63,10 +62,9 @@ class SupabaseLogisticsRepository:
 
     async def orders_in_batch(self, batch_id: str) -> int:
         res = (
-            self.supabase.table("orders")
+            await asyncio.to_thread(self.supabase.table("orders")
             .select("id", count="exact")
-            .eq("batch_id", batch_id)
-            .execute()
+            .eq("batch_id", batch_id).execute)
         )
         return int(res.count or 0) if res else 0
 
@@ -77,7 +75,7 @@ class SupabaseLogisticsRepository:
             query = query.eq("city", city)
         if dispatch_date:
             query = query.eq("dispatch_date", dispatch_date)
-        res = query.order("cutoff_at").execute()
+        res = await asyncio.to_thread(query.order("cutoff_at").execute)
         return res.data or []
 
     # ── Tramos e hoja de ruta (#39, #40, #41, #42, #43) ──
@@ -90,11 +88,10 @@ class SupabaseLogisticsRepository:
         courier_id: Optional[str] = None,
     ) -> list[dict]:
         existing = (
-            self.supabase.table("shipment_legs")
+            await asyncio.to_thread(self.supabase.table("shipment_legs")
             .select("*")
             .eq("order_id", order_id)
-            .order("leg_number")
-            .execute()
+            .order("leg_number").execute)
         )
         if existing and existing.data:
             return existing.data
@@ -160,7 +157,7 @@ class SupabaseLogisticsRepository:
                     "status": "pending",
                 },
             ]
-        res = self.supabase.table("shipment_legs").insert(rows).execute()
+        res = await asyncio.to_thread(self.supabase.table("shipment_legs").insert(rows).execute)
         return res.data or []
 
     async def list_route_legs(
@@ -184,7 +181,7 @@ class SupabaseLogisticsRepository:
             query = query.eq("order_id", order_id)
         if status:
             query = query.eq("status", status)
-        res = query.execute()
+        res = await asyncio.to_thread(query.execute)
         legs = res.data or []
         for leg in legs:
             if isinstance(leg.get("orders"), list):
@@ -192,27 +189,26 @@ class SupabaseLogisticsRepository:
         return legs
 
     async def find_leg(self, leg_id: str) -> Optional[dict]:
-        res = self.supabase.table("shipment_legs").select("*").eq("id", leg_id).maybe_single().execute()
+        res = await asyncio.to_thread(self.supabase.table("shipment_legs").select("*").eq("id", leg_id).maybe_single().execute)
         if not res or not res.data:
             return None
         return res.data
 
     async def update_leg(self, leg_id: str, updates: dict) -> dict:
         updates["updated_at"] = datetime.now(timezone.utc).isoformat()
-        res = self.supabase.table("shipment_legs").update(updates).eq("id", leg_id).execute()
+        res = await asyncio.to_thread(self.supabase.table("shipment_legs").update(updates).eq("id", leg_id).execute)
         if not res or not res.data:
             raise ValueError("Tramo no encontrado.")
         return res.data[0]
 
     async def set_authorized_receiver(self, order_id: str, name: str, dni: str) -> dict:
         res = (
-            self.supabase.table("orders")
+            await asyncio.to_thread(self.supabase.table("orders")
             .update({
                 "authorized_receiver_name": name,
                 "authorized_receiver_dni": dni,
             })
-            .eq("id", order_id)
-            .execute()
+            .eq("id", order_id).execute)
         )
         if not res or not res.data:
             raise ValueError("Orden no encontrada.")
@@ -220,34 +216,33 @@ class SupabaseLogisticsRepository:
 
     async def complete_order_delivery(self, order_id: str, photo_url: str) -> None:
         now = datetime.now(timezone.utc).isoformat()
-        self.supabase.table("orders").update({
+        await asyncio.to_thread(self.supabase.table("orders").update({
             "delivery_photo_url": photo_url,
             "delivered_no_return_at": now,
             "status": "delivered",
-        }).eq("id", order_id).execute()
+        }).eq("id", order_id).execute)
 
     async def create_incident(self, payload: dict) -> dict:
-        res = self.supabase.table("delivery_incidents").insert(payload).execute()
+        res = await asyncio.to_thread(self.supabase.table("delivery_incidents").insert(payload).execute)
         if not res or not res.data:
             raise Exception("No se pudo registrar el incidente.")
         return res.data[0]
 
     async def list_incidents(self) -> list[dict]:
-        res = self.supabase.table("delivery_incidents").select("*").order("created_at", desc=True).limit(50).execute()
+        res = await asyncio.to_thread(self.supabase.table("delivery_incidents").select("*").order("created_at", desc=True).limit(50).execute)
         return res.data or []
 
     async def freeze_batch(self, batch_id: str, reason: str) -> dict:
         now = datetime.now(timezone.utc).isoformat()
         res = (
-            self.supabase.table("dispatch_batches")
+            await asyncio.to_thread(self.supabase.table("dispatch_batches")
             .update({"status": "frozen", "frozen_at": now, "frozen_reason": reason})
-            .eq("id", batch_id)
-            .execute()
+            .eq("id", batch_id).execute)
         )
-        self.supabase.table("shipment_legs").update({
+        await asyncio.to_thread(self.supabase.table("shipment_legs").update({
             "status": "frozen",
             "updated_at": now,
-        }).eq("batch_id", batch_id).neq("status", "delivered").execute()
+        }).eq("batch_id", batch_id).neq("status", "delivered").execute)
         return res.data[0] if res and res.data else {"id": batch_id, "status": "frozen"}
 
     async def override_batch(self, batch_id: str, new_status: str, reason: str) -> dict:
@@ -256,38 +251,38 @@ class SupabaseLogisticsRepository:
         if new_status != "frozen":
             updates["frozen_at"] = None
             updates["frozen_reason"] = None
-        res = self.supabase.table("dispatch_batches").update(updates).eq("id", batch_id).execute()
+        res = await asyncio.to_thread(self.supabase.table("dispatch_batches").update(updates).eq("id", batch_id).execute)
         if not res or not res.data:
             raise ValueError("Tanda no encontrada.")
         if new_status == "open":
-            self.supabase.table("shipment_legs").update({
+            await asyncio.to_thread(self.supabase.table("shipment_legs").update({
                 "status": "pending",
                 "updated_at": now,
-            }).eq("batch_id", batch_id).eq("status", "frozen").execute()
+            }).eq("batch_id", batch_id).eq("status", "frozen").execute)
         return res.data[0]
 
     async def add_order_event(self, order_id: str, event_type: str, actor_type: str,
                               actor_id: Optional[str], detail: dict) -> None:
         try:
-            self.supabase.table("order_events").insert({
+            await asyncio.to_thread(self.supabase.table("order_events").insert({
                 "order_id": order_id,
                 "event_type": event_type,
                 "actor_type": actor_type,
                 "actor_id": actor_id,
                 "detail": detail,
-            }).execute()
+            }).execute)
         except Exception:
             pass
 
     async def emit_outbox(self, topic: str, payload: dict, idempotency_key: str) -> None:
         try:
-            self.supabase.table("event_outbox").insert({
+            await asyncio.to_thread(self.supabase.table("event_outbox").insert({
                 "id": str(uuid4()),
                 "topic": topic,
                 "payload": payload,
                 "idempotency_key": idempotency_key,
                 "status": "pending",
                 "available_at": datetime.now(timezone.utc).isoformat(),
-            }).execute()
+            }).execute)
         except Exception:
             pass

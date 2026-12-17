@@ -16,6 +16,7 @@ from src.features.logistics.infrastructure.adapters.supabase_logistics_repositor
 )
 from src.shared_kernel.infrastructure.database.supabase_client import get_supabase_admin_client
 from src.shared_kernel.infrastructure.security.auth_dependency import usuario_actual
+import asyncio
 
 router = APIRouter(
     dependencies=[Depends(usuario_actual)], prefix="/logistics", tags=["Logistics"]
@@ -368,7 +369,7 @@ async def admin_override_batch(batch_id: str, payload: OverrideBatchDTO, user: d
     """Intervención manual de Administración sobre tandas congeladas o salidas (#48)."""
     if user.get("id"):
         supabase = get_supabase_admin_client()
-        perfil = supabase.table("profiles").select("role").eq("id", user["id"]).maybe_single().execute()
+        perfil = await asyncio.to_thread(supabase.table("profiles").select("role").eq("id", user["id"]).maybe_single().execute)
         if not perfil or not perfil.data or perfil.data.get("role") != "admin":
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,

@@ -15,6 +15,7 @@ from fastapi import APIRouter, HTTPException, Request, status
 from pydantic import BaseModel, Field
 from src.shared_kernel.infrastructure.database.supabase_client import get_supabase_admin_client
 from src.shared_kernel.infrastructure.security.rate_limit import limitar
+import asyncio
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
 
@@ -106,13 +107,13 @@ async def registrar_usuario(payload: RegistroDTO, request: Request):
     # al crear el usuario de Auth, así que usamos upsert para completar/corregir
     # los datos (idempotente, sin choque de clave primaria).
     try:
-        supabase.table("profiles").upsert({
+        await asyncio.to_thread(supabase.table("profiles").upsert({
             "id": uid,
             "email": payload.email,
             "full_name": nombre_completo,
             "phone": payload.whatsapp,
             "role": "customer",
-        }).execute()
+        }).execute)
     except Exception as e:
         # El usuario de auth quedó creado; informamos para no duplicar en reintentos
         raise HTTPException(
@@ -139,7 +140,7 @@ async def registrar_usuario(payload: RegistroDTO, request: Request):
             "engine_details": (f"{v.motor_codigo} · {v.modelo_detalle}" if v.motor_codigo else v.modelo_detalle),
         }
         try:
-            resp = supabase.table("vehicles").insert(datos_vehiculo).execute()
+            resp = await asyncio.to_thread(supabase.table("vehicles").insert(datos_vehiculo).execute)
             vehiculo_creado = resp.data[0] if resp.data else None
         except Exception as e:
             # No bloquea la cuenta: el auto se puede agregar después desde el panel

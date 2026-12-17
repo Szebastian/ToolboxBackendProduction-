@@ -3,6 +3,7 @@ from typing import Optional
 from datetime import datetime
 from src.features.delegation_tokens.domain.delegation_token import DelegationToken
 from src.features.delegation_tokens.domain.ports.delegation_token_repository_port import IDelegationTokenRepository
+import asyncio
 
 class SupabaseDelegationTokenRepository(IDelegationTokenRepository):
     def __init__(self, supabase: Client):
@@ -18,12 +19,12 @@ class SupabaseDelegationTokenRepository(IDelegationTokenRepository):
             "expires_at": token.expires_at.isoformat(),
             "used_at": None
         }
-        res = self.supabase.table("delegation_tokens").insert(payload).execute()
+        res = await asyncio.to_thread(self.supabase.table("delegation_tokens").insert(payload).execute)
         if not res.data and hasattr(res, 'error') and res.error:
             raise Exception(f"Error Supabase: {res.error}")
 
     async def find_by_hash(self, token_hash: str) -> Optional[DelegationToken]:
-        res = self.supabase.table("delegation_tokens").select("*").eq("token_hash", token_hash).maybe_single().execute()
+        res = await asyncio.to_thread(self.supabase.table("delegation_tokens").select("*").eq("token_hash", token_hash).maybe_single().execute)
         if not res or not res.data:
             return None
         data = res.data
@@ -39,6 +40,6 @@ class SupabaseDelegationTokenRepository(IDelegationTokenRepository):
         )
 
     async def mark_as_used(self, token_id: str) -> None:
-        self.supabase.table("delegation_tokens").update({
+        await asyncio.to_thread(self.supabase.table("delegation_tokens").update({
             "used_at": datetime.utcnow().isoformat()
-        }).eq("id", token_id).execute()
+        }).eq("id", token_id).execute)

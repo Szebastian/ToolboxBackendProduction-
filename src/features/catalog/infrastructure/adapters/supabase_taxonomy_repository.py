@@ -2,6 +2,7 @@ from supabase import Client
 from typing import List
 from src.features.catalog.domain.ports.taxonomy_repository_port import ITaxonomyRepository
 from src.features.catalog.domain.catalog_category import Category, SubCategory
+import asyncio
 
 
 class SupabaseTaxonomyRepository(ITaxonomyRepository):
@@ -10,19 +11,19 @@ class SupabaseTaxonomyRepository(ITaxonomyRepository):
         self.supabase = supabase
 
     async def get_categories(self) -> List[Category]:
-        res = self.supabase.table("part_categories").select("*") \
-            .eq("active", True).order("sort_order").execute()
+        res = await asyncio.to_thread(self.supabase.table("part_categories").select("*") \
+            .eq("active", True).order("sort_order").execute)
         return [self._map_category(row) for row in (res.data or [])]
 
     async def get_subcategories(self, category_id: str) -> List[SubCategory]:
-        res = self.supabase.table("part_subcategories").select("*") \
+        res = await asyncio.to_thread(self.supabase.table("part_subcategories").select("*") \
             .eq("category_id", category_id).eq("active", True) \
-            .order("sort_order").execute()
+            .order("sort_order").execute)
         return [self._map_subcategory(row) for row in (res.data or [])]
 
     async def get_subcategories_by_slug(self, slug: str) -> List[SubCategory]:
-        cat = self.supabase.table("part_categories").select("id") \
-            .eq("slug", slug).eq("active", True).maybe_single().execute()
+        cat = await asyncio.to_thread(self.supabase.table("part_categories").select("id") \
+            .eq("slug", slug).eq("active", True).maybe_single().execute)
         if not cat or not cat.data:
             return []
         return await self.get_subcategories(cat.data["id"])

@@ -70,12 +70,12 @@ class SupabasePartsRequestRepository(IPartsRequestRepository):
             "draft_payload": request.draft_payload,
         }
         try:
-            self.supabase.table("parts_requests").insert(req_payload).execute()
+            await asyncio.to_thread(self.supabase.table("parts_requests").insert(req_payload).execute)
         except Exception as exc:
             if not any(col in str(exc) for col in _MVP_REQ_COLS):
                 raise
             base_payload = {k: v for k, v in req_payload.items() if k not in _MVP_REQ_COLS}
-            self.supabase.table("parts_requests").insert(base_payload).execute()
+            await asyncio.to_thread(self.supabase.table("parts_requests").insert(base_payload).execute)
 
         if request.items:
             items_payload = [
@@ -95,7 +95,7 @@ class SupabasePartsRequestRepository(IPartsRequestRepository):
                 for item in request.items
             ]
             try:
-                self.supabase.table("parts_request_items").insert(items_payload).execute()
+                await asyncio.to_thread(self.supabase.table("parts_request_items").insert(items_payload).execute)
             except Exception as exc:
                 if not any(col in str(exc) for col in _MVP_ITEM_COLS):
                     raise
@@ -103,15 +103,14 @@ class SupabasePartsRequestRepository(IPartsRequestRepository):
                     {k: v for k, v in row.items() if k not in _MVP_ITEM_COLS}
                     for row in items_payload
                 ]
-                self.supabase.table("parts_request_items").insert(base_items).execute()
+                await asyncio.to_thread(self.supabase.table("parts_request_items").insert(base_items).execute)
 
     async def find_by_id(self, request_id: str) -> Optional[PartsRequest]:
         res = (
-            self.supabase.table("parts_requests")
+            await asyncio.to_thread(self.supabase.table("parts_requests")
             .select("*, parts_request_items(*)")
             .eq("id", request_id)
-            .maybe_single()
-            .execute()
+            .maybe_single().execute)
         )
         if not res or not res.data:
             return None
@@ -119,11 +118,10 @@ class SupabasePartsRequestRepository(IPartsRequestRepository):
 
     async def list_open_for_quoting(self, vendor_city: Optional[str] = None) -> List[PartsRequest]:
         res = (
-            self.supabase.table("parts_requests")
+            await asyncio.to_thread(self.supabase.table("parts_requests")
             .select("*, parts_request_items(*)")
             .eq("status", "OPEN_FOR_QUOTING")
-            .order("created_at", desc=True)
-            .execute()
+            .order("created_at", desc=True).execute)
         )
         if not res or not res.data:
             return []
@@ -141,46 +139,44 @@ class SupabasePartsRequestRepository(IPartsRequestRepository):
 
     async def list_by_customer(self, customer_id: str) -> List[PartsRequest]:
         res = (
-            self.supabase.table("parts_requests")
+            await asyncio.to_thread(self.supabase.table("parts_requests")
             .select("*, parts_request_items(*)")
             .eq("customer_id", customer_id)
             .order("created_at", desc=True)
-            .limit(40)
-            .execute()
+            .limit(40).execute)
         )
         if not res or not res.data:
             return []
         return [_map_request(r) for r in res.data]
 
     async def update_status(self, request_id: str, status: str) -> None:
-        self.supabase.table("parts_requests").update({
+        await asyncio.to_thread(self.supabase.table("parts_requests").update({
             "status": status,
             "updated_at": datetime.now(timezone.utc).isoformat(),
-        }).eq("id", request_id).execute()
+        }).eq("id", request_id).execute)
 
     async def expand_wave(self, request_id: str) -> dict:
         now = datetime.now(timezone.utc).isoformat()
         res = (
-            self.supabase.table("parts_requests")
+            await asyncio.to_thread(self.supabase.table("parts_requests")
             .update({
                 "current_broadcast_wave": 2,
                 "wave_expanded_at": now,
                 "updated_at": now,
             })
-            .eq("id", request_id)
-            .execute()
+            .eq("id", request_id).execute)
         )
         if not res or not res.data:
             raise ValueError("Solicitud no encontrada.")
         try:
-            self.supabase.table("event_outbox").insert({
+            await asyncio.to_thread(self.supabase.table("event_outbox").insert({
                 "id": str(uuid4()),
                 "topic": "request.wave_expanded",
                 "payload": {"partsRequestId": request_id, "wave": 2, "expandedAt": now},
                 "idempotency_key": f"wave2:{request_id}",
                 "status": "pending",
                 "available_at": now,
-            }).execute()
+            }).execute)
         except Exception:
             pass
         return res.data[0]
@@ -188,10 +184,9 @@ class SupabasePartsRequestRepository(IPartsRequestRepository):
     async def save_draft(self, request_id: str, draft_payload: dict) -> dict:
         now = datetime.now(timezone.utc).isoformat()
         res = (
-            self.supabase.table("parts_requests")
+            await asyncio.to_thread(self.supabase.table("parts_requests")
             .update({"draft_payload": draft_payload, "updated_at": now})
-            .eq("id", request_id)
-            .execute()
+            .eq("id", request_id).execute)
         )
         if not res or not res.data:
             raise ValueError("Solicitud no encontrada para guardar borrador.")
@@ -212,7 +207,7 @@ class SupabasePartsRequestRepository(IPartsRequestRepository):
         return res.data or []
 
     async def add_clarification(self, payload: dict) -> dict:
-        res = self.supabase.table("request_clarifications").insert(payload).execute()
+        res = await asyncio.to_thread(self.supabase.table("request_clarifications").insert(payload).execute)
         if not res or not res.data:
             raise Exception("No se pudo registrar la aclaración.")
         return res.data[0]
@@ -225,14 +220,13 @@ class SupabasePartsRequestRepository(IPartsRequestRepository):
     ) -> dict:
         now = datetime.now(timezone.utc).isoformat()
         res = (
-            self.supabase.table("request_clarifications")
+            await asyncio.to_thread(self.supabase.table("request_clarifications")
             .update({
                 "answer_text": answer_text,
                 "answer_photo_url": answer_photo_url,
                 "answered_at": now,
             })
-            .eq("id", clarification_id)
-            .execute()
+            .eq("id", clarification_id).execute)
         )
         if not res or not res.data:
             raise ValueError("Aclaración no encontrada.")
